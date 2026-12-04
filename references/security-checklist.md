@@ -14,6 +14,8 @@ Quick reference for web application security. Use alongside the `security-and-ha
 - [Data Protection](#data-protection)
 - [Dependency Security](#dependency-security)
 - [AI / LLM Security](#ai--llm-security)
+- [Cryptography & Post-Quantum](#cryptography--post-quantum)
+- [Client-Side Exposure](#client-side-exposure)
 - [Error Handling](#error-handling)
 - [OWASP Top 10 Quick Reference](#owasp-top-10-quick-reference)
 - [OWASP Top 10 for LLMs Quick Reference](#owasp-top-10-for-llms-quick-reference)
@@ -156,6 +158,96 @@ For any feature that calls an LLM (chatbots, summarizers, agents, RAG):
 - [ ] Tool/agent permissions scoped; destructive or irreversible actions require confirmation
 - [ ] Token, rate, and recursion/loop limits set (bound consumption)
 
+## Cryptography & Post-Quantum
+
+**Point-in-time snapshot (December 2026):** In late November 2026, published research described a quantum algorithm against the structured-lattice problems behind ML-KEM and ML-DSA. Its authors and outside experts assessed it as impractical against the standardized parameter sets, but it lowered long-term confidence in structured lattices, and an NSA advisory in early December 2026 urged faster migration to post-quantum cryptography. Neither reported a practical break of any deployed algorithm. The direction is unchanged and the pace is more urgent: move off RSA/ECC, which a large quantum computer breaks outright; deploy hybrid; stay crypto-agile so a weakened PQC algorithm can be swapped out. Deadlines have been moving earlier, so check the current NSA CNSA 2.0 guidance, NIST IR 8547, and your regulator before quoting a date.
+
+| Use | Quantum-vulnerable | Replacement | Standard |
+|---|---|---|---|
+| Key exchange (TLS, VPN, key agreement) | RSA key transport, (EC)DH, X25519 | Hybrid `X25519MLKEM768` (default in OpenSSL 3.5+ and current major browsers); ML-KEM-1024 where CNSA 2.0 applies | FIPS 203 (ML-KEM) |
+| Signatures (certificates, tokens, APIs) | RSA, ECDSA, Ed25519 | ML-DSA (ML-DSA-87 where CNSA 2.0 applies) | FIPS 204 (ML-DSA) |
+| Long-lived signatures (firmware, releases, roots) | RSA, ECDSA, Ed25519 | SLH-DSA, or stateful LMS/XMSS (CNSA 2.0 for software and firmware signing) | FIPS 205, NIST SP 800-208 |
+| Symmetric encryption | Weakened, not broken (Grover) | AES-256 for long-lived data; required by CNSA 2.0 | FIPS 197 |
+| Hashing | Weakened, not broken | SHA-384/512 where CNSA 2.0 applies | FIPS 180-4 |
+
+**Server config.** Hybrid groups are TLS 1.3 only. List a classical group after the hybrid one: a server that offers only PQC groups rejects every client that can't negotiate them.
+
+```nginx
+# nginx built against OpenSSL 3.5+
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;
+```
+
+```typescript
+// Node.js linked against OpenSSL 3.5+ (check process.versions.openssl)
+tls.createServer({ key, cert, ecdhCurve: 'X25519MLKEM768:X25519:P-256' });
+```
+
+**Verify.** Restricting the client to a single group makes the handshake succeed only if the server accepts that group:
+
+```bash
+# OpenSSL 3.5+ client
+openssl s_client -connect example.com:443 -groups X25519MLKEM768 </dev/null   # must succeed
+openssl s_client -connect example.com:443 -groups X25519 </dev/null           # fallback must still succeed
+```
+
+In Node.js, `tlsSocket.getEphemeralKeyInfo()` returns `{}` for hybrid groups, so an empty result is not a failure. Browsers show the negotiated key exchange in the DevTools Security panel.
+
+**Crypto agility.** The stored prefix names the algorithm; the server maps it from an allowlist and rejects anything else.
+
+```typescript
+const CIPHERS = { v1: aes256gcm /* , v2: nextCipher */ };
+const CURRENT = 'v1';
+
+const seal = (data: Buffer) => `${CURRENT}:${CIPHERS[CURRENT].encrypt(data)}`;
+
+function open(blob: string) {
+  const sep = blob.indexOf(':');
+  const version = blob.slice(0, sep);
+  if (sep < 1 || !Object.hasOwn(CIPHERS, version)) {
+    throw new Error('unknown cipher version'); // reject; never fall back to a default
+  }
+  return CIPHERS[version as keyof typeof CIPHERS].decrypt(blob.slice(sep + 1));
+}
+```
+
+To rotate, add `v2`, switch `CURRENT`, re-encrypt `v1` records in a background job, and remove `v1` only when none remain.
+
+- [ ] Inventory lists every public-key use (TLS, token signing, SSH, code signing, key wrapping, VPN, database links) with an owner and the secrecy lifetime of the data it protects
+- [ ] Long-lived data is protected by hybrid PQC key exchange where the stack supports it; a classical fallback is kept for older clients
+- [ ] Ciphertexts, keys, and signatures carry an algorithm version from a server-side allowlist; unknown versions are rejected
+- [ ] Long-lived signing keys (firmware, releases, roots) have a hash-based or ML-DSA migration plan
+- [ ] PQC comes only from vetted libraries, or FIPS-validated modules where required; no homegrown primitives
+- [ ] Token signing keys are rotatable and token lifetimes short while PQC support in your token libraries matures
+- [ ] Deadlines checked against current official guidance (NIST, NSA CNSA 2.0, your regulator)
+
+Authoritative sources: [NIST PQC project](https://csrc.nist.gov/projects/post-quantum-cryptography), [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final), [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final), [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final).
+
+## Client-Side Exposure
+
+Anything the browser receives is public. DevTools detection, right-click blocking, `debugger` loops, and obfuscation are bypassed with `curl`, an intercepting proxy, or by turning JavaScript off, and they break accessibility and your own debugging. Obfuscation can raise the cost of copying proprietary logic: treat it as IP protection, never as a security control.
+
+| Bundler | Production source maps not exposed |
+|---|---|
+| Vite | `build.sourcemap: 'hidden'` (or `false`) |
+| webpack | `devtool: 'hidden-source-map'` (or `false`) |
+| Next.js | `productionBrowserSourceMaps: false` (the default) |
+
+Hidden maps are still written to the build output: upload them to your error tracker, then delete them before deploying.
+
+```bash
+# Run against the build output before deploy (replace dist/ with your output dir)
+find dist -name '*.map'                                                    # expect: nothing
+grep -rl 'sourceMappingURL' dist/                                          # expect: no links to public maps
+grep -rEl 'sk_live_|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY' dist/  # expect: nothing
+```
+
+- [ ] Public env prefixes (`NEXT_PUBLIC_`, `VITE_`, `REACT_APP_`) hold only publishable values
+- [ ] No `*.map` file is publicly reachable (`curl -sI https://<app>/assets/<bundle>.js.map` returns 403 or 404)
+- [ ] Admin and internal tools ship as a separate bundle served only to authorized users
+- [ ] No tokens or user records in `console` output; debug endpoints, GraphQL playgrounds, and API explorers disabled or auth-gated in production
+- [ ] `X-Powered-By` and framework version banners removed; error pages generic
+
 ## Error Handling
 
 ```typescript
@@ -177,7 +269,7 @@ res.status(500).json({
 | # | Vulnerability | Prevention |
 |---|---|---|
 | 1 | Broken Access Control | Auth checks on every endpoint, ownership verification |
-| 2 | Cryptographic Failures | HTTPS, strong hashing, no secrets in code |
+| 2 | Cryptographic Failures | HTTPS, strong hashing, no secrets in code, crypto agility, hybrid PQC |
 | 3 | Injection | Parameterized queries, input validation |
 | 4 | Insecure Design | Threat modeling, spec-driven development |
 | 5 | Security Misconfiguration | Security headers, minimal permissions, audit deps |

@@ -1,6 +1,6 @@
 ---
 name: security-and-hardening
-description: Hardens code against vulnerabilities. Use when handling user input, authentication, data storage, or external integrations. Use when building any feature that accepts untrusted data, manages user sessions, or interacts with third-party services.
+description: Hardens code against vulnerabilities. Use when handling user input, authentication, data storage, or external integrations. Use when building any feature that accepts untrusted data, manages user sessions, or interacts with third-party services. Use when choosing encryption or planning a post-quantum migration, or when a production bundle could expose secrets or source maps.
 ---
 
 # Security and Hardening
@@ -17,6 +17,8 @@ Security-first development practices for web applications. Treat every external 
 - Integrating with external APIs or services
 - Adding file uploads, webhooks, or callbacks
 - Handling payment or PII data
+- Choosing, upgrading, or inventorying cryptography (TLS, signing, encryption at rest), including post-quantum migration
+- Shipping client-side bundles, source maps, or debug tooling to production
 
 ## Process: Threat Model First
 
@@ -61,6 +63,7 @@ If you can't name the trust boundaries for a feature, you're not ready to secure
 - Adding file upload handlers
 - Modifying rate limiting or throttling
 - Granting elevated permissions or roles
+- Changing cryptographic algorithms, key sizes, or key management
 
 ### Never Do
 
@@ -71,6 +74,7 @@ If you can't name the trust boundaries for a feature, you're not ready to secure
 - **Never use `eval()` or `innerHTML`** with user-provided data
 - **Never store sessions in client-accessible storage** (localStorage for auth tokens)
 - **Never expose stack traces** or internal error details to users
+- **Never treat hidden client code as a control** (DevTools blocking, obfuscation): the browser is attacker-controlled
 
 ## OWASP Top 10 Prevention Patterns
 
@@ -353,6 +357,26 @@ git diff --cached | grep -i "password\|secret\|api_key\|token"
 
 **If a secret is ever committed, rotate it.** Deleting the line or rewriting history is not enough — assume it's compromised the moment it reaches a remote. Revoke and reissue the key first, then purge it from history.
 
+## Cryptography and Post-Quantum Readiness
+
+A cryptographically relevant quantum computer breaks RSA, ECDH, ECDSA, and Ed25519. Adversaries already record encrypted traffic to decrypt later ("harvest now, decrypt later"), so anything that must stay secret for years is exposed today. Symmetric crypto and hashes survive at larger sizes (AES-256, SHA-384/512).
+1. **Inventory first.** List every public-key use: TLS, token signing (`RS256`, `ES256`, `EdDSA`), SSH, code and release signing, key wrapping, VPNs, database connections. You can't migrate what you haven't found.
+2. **Prioritize by secrecy lifetime.** Key exchange protecting long-lived data (health, finance, credentials, IP) migrates first. A signature only has to resist forgery while it is trusted, so short-lived tokens can follow; long-lived roots and firmware keys cannot wait.
+3. **Don't bet on one family of math.** Pair PQC with a classical algorithm (TLS group `X25519MLKEM768`, with a classical group listed after it for older clients) so an attacker must break both. For long-lived firmware and release signatures, prefer hash-based schemes (SLH-DSA, LMS/XMSS), which rely only on hash security rather than the lattices behind ML-KEM and ML-DSA. PQC cryptanalysis is still moving; diversity hedges against one family weakening.
+4. **Use vetted implementations only.** Enable PQC in the TLS terminator, platform, or KMS (OpenSSL 3.5+, BoringSSL, cloud KMS). Never implement primitives or protocols yourself.
+5. **Build crypto agility.** Tag every ciphertext, key, and signature with an algorithm version picked from a server-side allowlist, so the next migration is a config change plus a re-encryption job. Never let input choose the algorithm (`alg: none`, algorithm confusion).
+
+Algorithm mapping, server config, verification commands, and current deadlines: `references/security-checklist.md` → Cryptography & Post-Quantum.
+
+## Client-Side Exposure: Assume the Browser Is Hostile
+
+Everything sent to the browser (HTML, JavaScript, source maps, API responses, storage) is readable by anyone. Blocking DevTools, disabling right-click, `debugger` traps, and obfuscation don't change that: an attacker reads the same bytes with `curl` or an intercepting proxy. Assume your client code is public, then minimize what it reveals (build settings and deploy checks in `references/security-checklist.md` → Client-Side Exposure):
+- **No secrets in bundles.** Env vars with public prefixes (`NEXT_PUBLIC_`, `VITE_`, `REACT_APP_`) ship to every visitor; only publishable keys belong there.
+- **No public source maps.** Build hidden maps (Vite `build.sourcemap: 'hidden'`, webpack `devtool: 'hidden-source-map'`), upload them to your error tracker, and delete `*.map` from the deployed artifact.
+- **No privileged code for unprivileged users.** Ship admin and internal tools as a separate bundle served only to authorized users; a lazy-loaded chunk on a public URL is still public.
+- **No debug surfaces in production.** Keep tokens and user records out of `console` output; disable or auth-gate GraphQL playgrounds, API explorers, and verbose error modes.
+- **Controls live on the server.** Hidden buttons and client-side role checks are UX, not security; the server re-checks every request (see Broken Access Control).
+
 ## Securing AI / LLM Features
 
 If your app calls an LLM — chatbots, summarizers, agents, RAG — it inherits a new attack surface. Map it to the [OWASP Top 10 for LLM Applications (2025)](https://genai.owasp.org/llm-top-10/):
@@ -405,12 +429,14 @@ container.textContent = await llm.reply(userMessage);
 - [ ] No secrets in code or version control
 - [ ] Sensitive fields excluded from API responses
 - [ ] PII encrypted at rest (if applicable)
+- [ ] Public-key crypto inventoried; long-lived data behind hybrid PQC; algorithms versioned server-side
 
 ### Infrastructure
 - [ ] Security headers configured (CSP, HSTS, etc.)
 - [ ] CORS restricted to known origins
 - [ ] Dependencies audited for vulnerabilities
 - [ ] Error messages don't expose internals
+- [ ] No secrets or publicly served source maps in production bundles
 
 ### Supply Chain
 - [ ] One authoritative lockfile committed; CI uses that manager's frozen/immutable install
@@ -438,6 +464,8 @@ For detailed security checklists and pre-commit verification steps, see `referen
 | "Threat modeling is overkill here" | Five minutes of "how would I attack this?" prevents the design flaws no control can patch later. |
 | "It's just LLM output, it's only text" | That "text" can be a SQL statement, a script tag, or a shell command. Treat it like any untrusted input. |
 | "The audit passed, so the dependency is safe" | Audits match known advisories. They do not detect a newly malicious package or make unreviewed install scripts safe to execute. |
+| "Quantum computers are years away" | Traffic recorded today gets decrypted when they arrive. Data that must stay secret past that point is already exposed — migrate key exchange now. |
+| "We'll block DevTools and obfuscate the JS so attackers can't find bugs" | Attackers don't need your browser; `curl` or a proxy reads every byte you send. A flaw that's only safe while hidden is already exploitable — fix it on the server. |
 
 ## Red Flags
 
@@ -451,6 +479,8 @@ For detailed security checklists and pre-commit verification steps, see `referen
 - Server fetches user-supplied URLs without an allowlist (SSRF)
 - LLM/model output passed into a query, the DOM, a shell, or `eval`
 - Secrets, PII, or the full system prompt placed inside an LLM context window
+- Public-key algorithms hard-coded with no version tag or migration path, or homegrown cryptography
+- DevTools blocking or obfuscation presented as a security control; secrets or public source maps in production bundles
 
 ## Verification
 
@@ -465,3 +495,5 @@ After implementing security-relevant code:
 - [ ] Rate limiting active on auth endpoints
 - [ ] Server-side URL fetches validated against an allowlist (no SSRF)
 - [ ] LLM/model output validated and encoded before use (if AI features present)
+- [ ] TLS negotiates a hybrid PQC group where the stack supports it, with a classical fallback (commands in `references/security-checklist.md`)
+- [ ] Production build contains no secrets, and no `*.map` file is publicly reachable
