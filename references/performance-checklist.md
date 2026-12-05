@@ -24,7 +24,7 @@ Quick reference checklist for web application performance. Use alongside the `pe
 When TTFB is slow (> 800ms), check each component in DevTools Network waterfall:
 
 - [ ] **DNS resolution** slow → add `<link rel="dns-prefetch">` or `<link rel="preconnect">` for known origins
-- [ ] **TCP/TLS handshake** slow → enable HTTP/2, consider edge deployment, verify keep-alive
+- [ ] **TCP/TLS handshake** slow → reuse connections (keep-alive), use TLS 1.3 and HTTP/3, terminate TLS at an edge close to users
 - [ ] **Server processing** slow → profile backend, check slow queries, add caching
 
 ## Frontend Checklist
@@ -36,8 +36,54 @@ When TTFB is slow (> 800ms), check each component in DevTools Network waterfall:
 - [ ] Below-the-fold images use `loading="lazy"` and `decoding="async"`
 - [ ] Hero/LCP images use `fetchpriority="high"` and no lazy loading
 
+For art direction (a different crop per breakpoint) combined with format fallbacks, give every `<source>` its own `width` and `height`:
+
+```html
+<picture>
+  <!-- Mobile: portrait crop (8:10) -->
+  <source
+    media="(max-width: 767px)"
+    srcset="/hero-mobile-400.avif 400w, /hero-mobile-800.avif 800w"
+    sizes="100vw"
+    width="800"
+    height="1000"
+    type="image/avif"
+  />
+  <source
+    media="(max-width: 767px)"
+    srcset="/hero-mobile-400.webp 400w, /hero-mobile-800.webp 800w"
+    sizes="100vw"
+    width="800"
+    height="1000"
+    type="image/webp"
+  />
+  <!-- Desktop: landscape crop (2:1) -->
+  <source
+    srcset="/hero-800.avif 800w, /hero-1200.avif 1200w, /hero-1600.avif 1600w"
+    sizes="(max-width: 1200px) 100vw, 1200px"
+    width="1200"
+    height="600"
+    type="image/avif"
+  />
+  <source
+    srcset="/hero-800.webp 800w, /hero-1200.webp 1200w, /hero-1600.webp 1600w"
+    sizes="(max-width: 1200px) 100vw, 1200px"
+    width="1200"
+    height="600"
+    type="image/webp"
+  />
+  <img
+    src="/hero-desktop.jpg"
+    width="1200"
+    height="600"
+    fetchpriority="high"
+    alt="Hero image description"
+  />
+</picture>
+```
+
 ### JavaScript
-- [ ] Bundle size under 200KB gzipped (initial load)
+- [ ] Bundle size under 200KB compressed (initial load), enforced with `size-limit`
 - [ ] Code splitting with dynamic `import()` for routes and heavy features
 - [ ] Tree shaking enabled (verify dependency ships ESM and marks `sideEffects: false`)
 - [ ] No blocking JavaScript in `<head>` (use `defer` or `async`)
@@ -69,7 +115,7 @@ When TTFB is slow (> 800ms), check each component in DevTools Network waterfall:
 
 ### Network
 - [ ] Static assets cached with long `max-age` + content hashing
-- [ ] API responses cached where appropriate (`Cache-Control`)
+- [ ] API responses cached where appropriate: `Cache-Control: private` for per-user data, `public` only for responses identical for every user
 - [ ] HTTP/2 or HTTP/3 enabled
 - [ ] Resources preconnected (`<link rel="preconnect">`) for known origins
 - [ ] `fetchpriority` used on critical non-image resources (e.g., key `<link rel="preload">`, above-the-fold `<script>`) — not only on `<img>`
@@ -89,11 +135,13 @@ When TTFB is slow (> 800ms), check each component in DevTools Network waterfall:
 - [ ] No N+1 query patterns (use eager loading / joins)
 - [ ] Queries have appropriate indexes
 - [ ] List endpoints paginated (never `SELECT * FROM table`)
+- [ ] Deep or endless lists use keyset pagination with a unique sort order (offset cost grows with page depth)
+- [ ] Slow queries examined with `EXPLAIN ANALYZE`, not guessed at
 - [ ] Connection pooling configured
 - [ ] Slow query logging enabled
 
 ### API
-- [ ] Response times < 200ms (p95)
+- [ ] Response times < 200ms (p95, measured with a load test)
 - [ ] No synchronous heavy computation in request handlers
 - [ ] Bulk operations instead of loops of individual calls
 - [ ] Response compression (gzip/brotli)
@@ -114,24 +162,29 @@ When TTFB is slow (> 800ms), check each component in DevTools Network waterfall:
 3. **Test on mid-range Android** — INP issues often only surface on slower hardware; use a real device or DevTools CPU throttling (4×–6× slowdown)
 
 ```bash
-# Lighthouse CLI
-npx lighthouse https://localhost:3000 --output json --output-path ./report.json
+# Lighthouse CLI against a production build; run it several times and compare medians
+npx lighthouse http://localhost:3000 --output json --output-path ./report.json
+
+# Lighthouse CI (official scoped package; the unscoped `lhci` on npm is unrelated)
+npx @lhci/cli autorun
 
 # Bundle analysis
 npx webpack-bundle-analyzer stats.json
 # or for Vite:
 npx vite-bundle-visualizer
 
-# Check bundle size
-npx bundlesize
+# Check bundle size against the limits in package.json
+npx size-limit
+```
 
-# Web Vitals in code
+```typescript
+// Web Vitals in code
 import { onLCP, onINP, onCLS } from 'web-vitals';
 onLCP(console.log);
 onINP(console.log);
 onCLS(console.log);
 
-# INP with interaction-level detail (attribution build)
+// Alternatively, INP with interaction-level detail (attribution build)
 import { onINP } from 'web-vitals/attribution';
 onINP(({ value, attribution }) => {
   const { interactionTarget, inputDelay, processingDuration, presentationDelay } = attribution;
@@ -148,6 +201,9 @@ onINP(({ value, attribution }) => {
 | Missing indexes | Slow reads as data grows | Add indexes for filtered/sorted columns |
 | Layout thrashing | Jank, dropped frames | Batch DOM reads, then batch writes |
 | Unoptimized images | Slow LCP, wasted bandwidth | Use WebP, responsive sizes, lazy load |
-| Large bundles | Slow Time to Interactive | Code split, tree shake, audit deps |
+| Large bundles | Slow LCP, high TBT and INP | Code split, tree shake, audit deps |
+| Search or sort inside a loop | Quadratic time as data grows | Build a lookup or sort once, outside the loop |
+| Deep offset pagination | Each page slower than the last | Keyset pagination with a unique sort order |
+| `Cache-Control: public` on per-user data | A CDN can serve one user's data to another | `private` for per-user responses |
 | Blocking main thread | Poor INP, unresponsive UI | Chunk long tasks with `scheduler.yield()` / `yieldToMain`, offload to Web Workers |
 | Memory leaks | Growing memory, eventual crash | Clean up listeners, intervals, refs |

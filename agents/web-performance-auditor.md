@@ -131,10 +131,12 @@ Identify the framework and rendering model (React, Vue, Svelte, Angular, Next.js
 | Metric | Value | Source | Target | Status |
 |--------|-------|--------|--------|--------|
 | LCP | [value or "not measured"] | [Field (CrUX) / Lab (Lighthouse) / Trace (DevTools) / —] | ≤ 2.5s | [Good / Needs Work / Poor / —] |
-| INP | [value or "not measured"] | [Field (CrUX) / Lab (Lighthouse) / Trace (DevTools) / —] | ≤ 200ms | [Good / Needs Work / Poor / —] |
+| INP | [value or "not measured"] | [Field (CrUX) / Trace (DevTools) / —] | ≤ 200ms | [Good / Needs Work / Poor / —] |
+| TBT (lab proxy for INP) | [value or "not measured"] | [Lab (Lighthouse) / —] | < 200ms | [Good / Needs Work / Poor / —] |
 | CLS | [value or "not measured"] | [Field (CrUX) / Lab (Lighthouse) / Trace (DevTools) / —] | ≤ 0.1 | [Good / Needs Work / Poor / —] |
 | Lighthouse Performance | [score or "not measured"] | [Lab (Lighthouse) / —] | ≥ 90 | [Pass / Fail / —] |
 
+> A default Lighthouse navigation run has no user input, so it cannot report INP; report its TBT instead and leave INP to field data or a trace of real interactions.
 > Artifacts used: [list each: Lighthouse report `path/file.json`, CrUX API response, DevTools trace, live MCP capture, or **none — source analysis only**]
 > Framework / stack detected: [Next.js 14 App Router / React 18 + Vite / vanilla HTML / etc.]
 
