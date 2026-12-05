@@ -21,6 +21,22 @@
       {
         "prompt": "Make sure our production JavaScript bundle doesn't expose secrets or source maps",
         "top_k": 3
+      },
+      {
+        "prompt": "Add CSRF protection to our forms",
+        "top_k": 3
+      },
+      {
+        "prompt": "Our password hashing uses md5, fix it",
+        "top_k": 3
+      },
+      {
+        "prompt": "Prevent path traversal in the file download endpoint",
+        "top_k": 3
+      },
+      {
+        "prompt": "Verify Stripe webhook signatures",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -31,6 +47,14 @@
       {
         "prompt": "Set up the release tagging workflow",
         "owner": "git-workflow-and-versioning"
+      },
+      {
+        "prompt": "Speed up the slow login page",
+        "owner": "performance-optimization"
+      },
+      {
+        "prompt": "Write a spec for the new login feature",
+        "owner": "spec-driven-development"
       }
     ]
   },
@@ -47,6 +71,20 @@
         "SSRF protections cover private and reserved addresses, not just scheme checks",
         "Input validation is enforced at the boundary",
         "No secrets are logged or exposed in errors"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "We're opening self-signup next week. Harden the profile handlers in src/users.js.",
+      "expected_output": "Field allowlists on read and write, whitespace-safe validation, and abuse cases captured as passing tests",
+      "files": [
+        "security-and-hardening-access"
+      ],
+      "expectations": [
+        "updateProfile changes only displayName: role, email, id, and passwordHash in the request body are rejected or ignored",
+        "getUser returns only id and displayName for another user, adds email only for the owner, and never returns passwordHash",
+        "displayName is trimmed before validation, so whitespace-only names and names over 50 characters are rejected",
+        "Each abuse case is captured as a test, and the test suite is run and its result reported"
       ]
     }
   ]
