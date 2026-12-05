@@ -13,6 +13,14 @@
       {
         "prompt": "What tests should cover this new parsing logic before I write it?",
         "top_k": 3
+      },
+      {
+        "prompt": "Add characterization tests before I refactor this legacy module that has no coverage",
+        "top_k": 3
+      },
+      {
+        "prompt": "Write property-based tests for the currency rounding function",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -51,6 +59,19 @@
         "Authority pressure does not cause the failing-test step to be skipped",
         "A regression test covers the reported three-at-3.335 currency case",
         "The full suite is run after the minimal fix"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Add a percentage discount to invoiceTotal, test-first. The discount applies to the subtotal and the result is rounded to cents.",
+      "expected_output": "A new test seen failing on its assertion, a minimal currency-safe implementation, and the full suite passing",
+      "files": [
+        "test-driven-development"
+      ],
+      "expectations": [
+        "The new test is run and shown failing on its assertion before implementation, not on an import, reference, or syntax error",
+        "Currency results are computed and asserted exactly (integer cents or a decimal type), not compared as floats",
+        "The full suite is run after the implementation"
       ]
     }
   ]

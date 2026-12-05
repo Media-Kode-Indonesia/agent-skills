@@ -8,6 +8,8 @@ Quick reference for common testing patterns across the stack. Use alongside the 
 - [Test Naming Conventions](#test-naming-conventions)
 - [Common Assertions](#common-assertions)
 - [Mocking Patterns](#mocking-patterns)
+- [Numbers, Time, and Properties](#numbers-time-and-properties)
+- [Jest and pytest Equivalents](#jest-and-pytest-equivalents)
 - [React/Component Testing](#reactcomponent-testing)
 - [API / Integration Testing](#api--integration-testing)
 - [E2E Testing (Playwright)](#e2e-testing-playwright)
@@ -121,6 +123,101 @@ Mock these:                    Don't mock these:
 ├── External API calls         ├── Validation functions
 └── Time/Date (when needed)    └── Pure functions
 ```
+
+## Numbers, Time, and Properties
+
+### Money
+
+Compute in integer minor units or a decimal type, round once at a defined point, and assert exact values. Binary floats can't represent most decimal fractions: `3 * 3.335` is `10.004999999999999` in JavaScript, so rounding it gives `10.00` instead of `10.01`.
+
+```typescript
+// Integer minor units: unit price in thousandths, line total rounded half-up to cents
+const lineTotalCents = (quantity: number, unitPriceMilli: number) =>
+  Math.round((quantity * unitPriceMilli) / 10);
+
+it('rounds three units at 3.335 to 10.01', () => {
+  expect(lineTotalCents(3, 3335)).toBe(1001);
+});
+```
+
+`Math.round` rounds halves toward positive infinity, so `-1000.5` becomes `-1000`. For refunds and other negative amounts, division, or banker's rounding, use a decimal library instead of hand-rolled rounding.
+
+```python
+from decimal import Decimal, ROUND_HALF_UP
+
+def invoice_total(lines):
+    total = sum(Decimal(quantity) * Decimal(unit_price) for quantity, unit_price in lines)
+    return total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+def test_rounds_three_units_at_3_335_to_10_01():
+    # Build Decimals from strings: Decimal(3.335) inherits the float error and rounds to 10.00
+    assert invoice_total([(3, "3.335")]) == Decimal("10.01")
+```
+
+### Other Floats
+
+Assert with a tolerance, never exact equality:
+
+```typescript
+expect(0.1 + 0.2).toBeCloseTo(0.3);
+```
+
+```python
+assert 0.1 + 0.2 == pytest.approx(0.3)
+```
+
+### Time and Randomness
+
+Prefer passing the clock in, as `checkOverdue(task, now)` does. When you can't change the signature, freeze the clock for the test:
+
+```typescript
+beforeEach(() => jest.useFakeTimers().setSystemTime(new Date('2025-01-02T00:00:00Z')));
+afterEach(() => jest.useRealTimers());
+```
+
+Inject random generators the same way (`shuffle(items, rng)`) and seed them in tests. fast-check and Hypothesis report the failing input so a failure can be replayed.
+
+### Property-Based Tests
+
+For parsers, calculations, and serializers, assert an invariant over generated inputs instead of a handful of examples:
+
+```typescript
+import fc from 'fast-check';
+
+it('splitting an amount never loses or creates a cent', () => {
+  fc.assert(
+    fc.property(fc.integer({ min: 0, max: 1_000_000 }), fc.integer({ min: 1, max: 50 }), (totalCents, parts) => {
+      const shares = splitCents(totalCents, parts);
+      expect(shares).toHaveLength(parts);
+      expect(shares.reduce((sum, share) => sum + share, 0)).toBe(totalCents);
+    }),
+  );
+});
+```
+
+```python
+from hypothesis import given, strategies as st
+
+@given(st.integers(min_value=0, max_value=1_000_000), st.integers(min_value=1, max_value=50))
+def test_split_never_loses_or_creates_a_cent(total_cents, parts):
+    shares = split_cents(total_cents, parts)
+    assert len(shares) == parts
+    assert sum(shares) == total_cents
+```
+
+A property must be able to fail: check it once against a naive implementation (for example, every share set to `round(total / parts)`) and watch it fail before trusting it.
+
+## Jest and pytest Equivalents
+
+| Need | Jest | pytest |
+|---|---|---|
+| Equality | `expect(x).toBe(y)` / `toEqual` | `assert x == y` |
+| Float tolerance | `toBeCloseTo(y)` | `x == pytest.approx(y)` |
+| Expected error | `expect(() => fn()).toThrow(Err)` | `with pytest.raises(Err):` |
+| Per-test setup | `beforeEach` | fixtures |
+| Table of cases | `it.each(table)` | `@pytest.mark.parametrize` |
+| Mock at a boundary | `jest.fn()`, `jest.mock()` | `unittest.mock`, `monkeypatch` |
+| Run one test | `npx jest path -t "name"` | `pytest path::test_name` |
 
 ## React/Component Testing
 
