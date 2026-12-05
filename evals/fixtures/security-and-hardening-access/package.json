@@ -1,0 +1,7 @@
+{
+  "name": "profile-service",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}
