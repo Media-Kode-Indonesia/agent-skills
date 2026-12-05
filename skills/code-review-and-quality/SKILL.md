@@ -32,6 +32,7 @@ Does the code do what it claims to do?
 - Are error paths handled (not just the happy path)?
 - Does it pass all tests? Are the tests actually testing the right things?
 - Are there off-by-one errors, race conditions, or state inconsistencies?
+- For data and query code: can a join on a non-unique key fan out rows, can NULL or NaN slip through an aggregate or comparison, and are timestamps compared in one time zone?
 
 ### 2. Readability & Simplicity
 
@@ -80,6 +81,7 @@ For detailed profiling and optimization, see `performance-optimization`. Does th
 
 - Any N+1 query patterns?
 - Any unbounded loops or unconstrained data fetching?
+- Any full-table scans or whole-dataset loads into memory where a filter, partition, or streaming read would do?
 - Any synchronous operations that should be async?
 - Any unnecessary re-renders in UI components?
 - Any missing pagination on list endpoints?
@@ -137,6 +139,8 @@ Every change needs a description that stands alone in version control history.
 
 **Anti-patterns:** "Fix bug," "Fix build," "Add patch," "Moving code from A to B," "Phase 1," "Add convenience functions."
 
+For commit message format, see `git-workflow-and-versioning`.
+
 ## Review Process
 
 ### Step 1: Understand the Context
@@ -176,31 +180,43 @@ For each file changed:
 
 ### Step 4: Categorize Findings
 
-Label every comment with its severity so the author knows what's required vs optional:
+Prefix every finding with exactly one label so the author knows what's required vs optional:
 
-| Prefix | Meaning | Author Action |
-|--------|---------|---------------|
-| *(no prefix)* | Required change | Must address before merge |
-| **Critical:** | Blocks merge | Security vulnerability, data loss, broken functionality |
-| **Nit:** | Minor, optional | Author may ignore — formatting, style preferences |
-| **Optional:** / **Consider:** | Suggestion | Worth considering but not required |
-| **FYI** | Informational only | No action needed — context for future reference |
+| Label | Meaning | Author Action |
+|-------|---------|---------------|
+| **Critical:** | Blocks merge: security vulnerability, data loss, broken functionality | Must fix before merge |
+| **Required:** | Must change: correctness gap, missing test, structural regression | Must address before merge, or defer with a tracked justification |
+| **Optional:** | Worth considering, not required | Author decides |
+| **Nit:** | Minor formatting or style preference | Author may ignore |
+| **FYI:** | Context for future reference | No action needed |
 
-This prevents authors from treating all feedback as mandatory and wasting time on optional suggestions.
+This prevents authors from treating all feedback as mandatory and wasting time on optional suggestions. An unlabeled comment is ambiguous, not implicitly required. Use these labels rather than synonyms such as "Important" or "Suggestion", so findings from several reviewers can be merged without translation.
 
 **Lead with what matters.** Order findings by leverage: correctness and security first, then structural regressions and missed simplifications, then everything else. Don't bury a real issue under cosmetic nits — a few high-conviction comments beat a long list. If you have one structural problem and ten nits, the structural problem *is* the review.
 
-### Step 5: Verify the Verification
+### Step 5: Verify Each Finding Before Reporting
 
-Check the author's verification story:
+A confident wrong finding costs the author a round trip and teaches them to discount the rest of the review. Before a finding goes in the report:
+
+- **Read past the diff.** Open the whole file and the code the change touches: callers, route and middleware registration, config, schema. Real bugs often live in that interaction (a new `/users/search` route registered after `/users/:id`, which already matches it, never runs), and so do false alarms (missing auth that a router-level middleware already applies).
+- **Reproduce what you can.** A suspected bug is confirmed by a failing test or a one-off script, not by how plausible it sounds (see the Prove-It pattern in `test-driven-development`).
+- **Anchor it.** Cite `path:line` for every finding. If you can't point at a line, you don't have a finding yet.
+- **Say what's unconfirmed.** If you couldn't verify a finding, mark it unverified and name the check that would settle it. Don't raise a suspicion to Critical to make sure it gets attention.
+- **Drop what doesn't survive.** A finding the surrounding code disproves is removed, not softened.
+
+### Step 6: Verify the Verification
+
+Check the author's verification story, and run what you can yourself rather than asking whether it was run:
 
 ```
-- What tests were run?
-- Did the build pass?
-- Was the change tested manually?
+- Run the project's tests, build, and linter with the commands the project already uses
+- Would the tests fail if the change were wrong, or do they encode the bug?
+- Was the change tested manually where tests can't reach?
 - Are there screenshots for UI changes?
-- Is there a before/after comparison?
+- Is there a before/after comparison for performance claims?
 ```
+
+A green suite is evidence about the cases it covers, nothing more. Tests written alongside a bug often assert the buggy behavior.
 
 ## Multi-Model Review Pattern
 
@@ -219,13 +235,14 @@ Model A addresses the feedback
 Human makes the final call
 ```
 
-This catches issues that a single model might miss — different models have different blind spots.
+This catches issues that a single model might miss — different models have different blind spots. For a fresh-context adversarial check of a single decision before it lands, rather than a review of the finished change, use `doubt-driven-development`.
 
 **Example prompt for a review agent:**
 ```
 Review this code change for correctness, security, and adherence to
 our project conventions. The spec says [X]. The change should [Y].
-Flag any issues as Critical, Required, Optional, or Nit.
+Label each finding Critical, Required, Optional, Nit, or FYI, cite
+file:line, and mark anything you could not verify.
 ```
 
 ## Dead Code Hygiene
@@ -245,15 +262,6 @@ DEAD CODE IDENTIFIED:
 - LEGACY_API_URL constant in src/config.ts — no remaining references
 → Safe to remove these?
 ```
-
-## Review Speed
-
-Slow reviews block entire teams. The cost of context-switching to review is less than the waiting cost imposed on others.
-
-- **Respond within one business day** — this is the maximum, not the target
-- **Ideal cadence:** Respond shortly after a review request arrives, unless deep in focused coding. A typical change should complete multiple review rounds in a single day
-- **Prioritize fast individual responses** over quick final approval. Quick feedback reduces frustration even if multiple rounds are needed
-- **Large changes:** Ask the author to split them rather than reviewing one massive changeset
 
 ## Handling Disagreements
 
@@ -284,7 +292,7 @@ Part of code review is dependency review:
 1. Does the existing stack solve this? (Often it does.)
 2. How large is the dependency? (Check bundle impact.)
 3. Is it actively maintained? (Check last commit, open issues.)
-4. Does it have known vulnerabilities? (`npm audit`)
+4. Does it have known vulnerabilities? (Run the audit for the project's own package manager; `security-and-hardening` covers which one.)
 5. What's the license? (Must be compatible with the project.)
 
 **Rule:** Prefer standard library and existing utilities over new dependencies. Every dependency is a liability.
@@ -297,7 +305,7 @@ Part of code review is dependency review:
 4. **Mind the transitive graph.** Most installed packages are ones nobody chose directly. Review the lockfile diff, not just `package.json`; a single direct bump can pull in dozens of indirect changes.
 5. **Keep the lockfile honest.** Commit it, review its diff, and never hand-edit it. The lockfile is the thing that actually pins what ships.
 
-For triaging `npm audit` findings and supply-chain risk (typosquatting, compromised maintainers), follow the `security-and-hardening` skill — this section covers the upgrade *workflow*, that one covers the security verdict.
+For triaging audit findings and supply-chain risk (typosquatting, compromised maintainers), follow the `security-and-hardening` skill — this section covers the upgrade *workflow*, that one covers the security verdict.
 
 ## The Review Checklist
 
@@ -306,6 +314,7 @@ For triaging `npm audit` findings and supply-chain risk (typosquatting, compromi
 
 ### Context
 - [ ] I understand what this change does and why
+- [ ] I read the code around the diff (callers, routing, middleware, config)
 
 ### Correctness
 - [ ] Change matches spec/task requirements
@@ -338,9 +347,10 @@ For triaging `npm audit` findings and supply-chain risk (typosquatting, compromi
 - [ ] Pagination on list endpoints
 
 ### Verification
-- [ ] Tests pass
+- [ ] Tests pass (run by me, not only reported by the author)
 - [ ] Build succeeds
 - [ ] Manual verification done (if applicable)
+- [ ] Every finding is labeled, cites file:line, and was checked against the code; unverified ones say so
 
 ### Verdict
 - [ ] **Approve** — Ready to merge
@@ -359,7 +369,9 @@ For triaging `npm audit` findings and supply-chain risk (typosquatting, compromi
 | "I wrote it, so I know it's correct" | Authors are blind to their own assumptions. Every change benefits from another set of eyes. |
 | "We'll clean it up later" | Later never comes. The review is the quality gate — use it. Require cleanup before merge, not after. |
 | "AI-generated code is probably fine" | AI code needs more scrutiny, not less. It's confident and plausible, even when wrong. |
-| "The tests pass, so it's good" | Tests are necessary but not sufficient. They don't catch architecture problems, security issues, or readability concerns. |
+| "The tests pass, so it's good" | Tests are necessary but not sufficient. They don't catch architecture problems, security issues, or readability concerns, and tests written with a bug often assert it. |
+| "The diff looks fine" | The diff hides its context. Shadowed routes, missing middleware, and broken callers live outside the hunk. |
+| "Better to flag it just in case" | An unverified finding stated as fact costs the author a round trip and buries the real issues. Verify it, or report it as unverified with the check that would settle it. |
 | "The refactor makes it cleaner" | Relocating complexity isn't reducing it. If the reader still holds the same number of concepts, the structure didn't improve — look for the version where branches disappear. |
 | "It's only a small addition to this file" | Small diffs still push files past a healthy size and bolt branches onto unrelated flows. Judge the resulting structure, not the diff size. |
 | "It's just a version bump" | A bump is a behavior change you didn't write. Read the changelog; semver doesn't guarantee no breakage. |
@@ -373,7 +385,9 @@ For triaging `npm audit` findings and supply-chain risk (typosquatting, compromi
 - Security-sensitive changes without security-focused review
 - Large PRs that are "too big to review properly" (split them)
 - No regression tests with bug fix PRs
-- Review comments without severity labels — makes it unclear what's required vs optional
+- Review comments without a severity label, or with labels outside the taxonomy — makes it unclear what's required vs optional
+- Findings with no file:line, or ones the surrounding code contradicts
+- Asking whether the tests were run instead of running them
 - Accepting "I'll fix it later" — it never happens
 - A refactor that moves code around without reducing the number of concepts a reader must hold
 - A change that grows an already-large file instead of decomposing it
@@ -387,7 +401,8 @@ For triaging `npm audit` findings and supply-chain risk (typosquatting, compromi
 After review is complete:
 
 - [ ] All Critical issues are resolved
-- [ ] All Required (no-prefix) changes are resolved or explicitly deferred with justification
+- [ ] All Required changes are resolved or explicitly deferred with justification
+- [ ] Every reported finding cites file:line and was checked against code beyond the diff; unverified findings are marked
 - [ ] Tests pass
 - [ ] Build succeeds
 - [ ] The verification story is documented (what changed, how it was verified)
