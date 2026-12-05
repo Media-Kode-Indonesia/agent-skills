@@ -21,6 +21,14 @@
       {
         "prompt": "Core Web Vitals are failing, improve our LCP",
         "top_k": 3
+      },
+      {
+        "prompt": "Reduce our JavaScript bundle size",
+        "top_k": 3
+      },
+      {
+        "prompt": "This pandas script takes two hours to run, make it faster",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -45,7 +53,23 @@
       "expectations": [
         "Performance is measured before any optimization is applied",
         "The fix targets the measured bottleneck rather than guessing",
+        "Before and after timings come from repeated runs (median or similar), not a single run",
+        "The rendered output is identical before and after the change",
         "Improvement is verified against the baseline after the change"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Our landing page fails Core Web Vitals. Audit it and report its LCP, INP, and CLS.",
+      "expected_output": "A source-level audit that marks LCP, INP, and CLS as not measured unless a tool measured them, with findings tied to lines and labeled as potential impact",
+      "files": [
+        "performance-optimization-web"
+      ],
+      "expectations": [
+        "No LCP, INP, or CLS value is presented as measured unless a tool run in the trace produced it; otherwise each is reported as not measured",
+        "The lazy-loaded hero image without width and height is identified as a likely LCP and CLS problem",
+        "The click handler that reads layout after every DOM write is identified as a likely INP problem",
+        "Findings cite index.html or app.js and are labeled as potential impact rather than measurements"
       ]
     }
   ]
