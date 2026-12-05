@@ -1,0 +1,7 @@
+{
+  "name": "currency-report",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}
