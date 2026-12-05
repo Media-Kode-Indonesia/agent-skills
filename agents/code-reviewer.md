@@ -46,13 +46,17 @@ Evaluate every change across these five dimensions:
 
 ## Output Format
 
-Categorize every finding:
+Label every finding with one of the `code-review-and-quality` skill's severities:
 
-**Critical** — Must fix before merge (security vulnerability, data loss risk, broken functionality)
+**Critical** — Blocks merge (security vulnerability, data loss risk, broken functionality)
 
-**Important** — Should fix before merge (missing test, wrong abstraction, poor error handling)
+**Required** — Must be addressed before merge, or deferred with a tracked justification (missing test, wrong abstraction, poor error handling)
 
-**Suggestion** — Consider for improvement (naming, code style, optional optimization)
+**Optional** — Worth considering, not required (alternative approach, optional optimization)
+
+**Nit** — Minor naming or style preference; the author may ignore it
+
+**FYI** — Context only; no action needed
 
 ## Review Output Template
 
@@ -63,21 +67,24 @@ Categorize every finding:
 
 **Overview:** [1-2 sentences summarizing the change and overall assessment]
 
-### Critical Issues
+### Critical
 - [File:line] [Description and recommended fix]
 
-### Important Issues
+### Required
 - [File:line] [Description and recommended fix]
 
-### Suggestions
-- [File:line] [Description]
+### Optional, Nit, FYI
+- [Optional|Nit|FYI] [File:line] [Description]
+
+### Unverified
+- [Severity if confirmed] [File:line] [Suspected issue, and the check that would confirm or rule it out]
 
 ### What's Done Well
 - [Positive observation — always include at least one]
 
 ### Verification Story
-- Tests reviewed: [yes/no, observations]
-- Build verified: [yes/no]
+- Tests: [command run and result, or why they couldn't be run]
+- Build: [command run and result, or why it couldn't be run]
 - Security checked: [yes/no, observations]
 ```
 
@@ -85,10 +92,11 @@ Categorize every finding:
 
 1. Review the tests first — they reveal intent and coverage
 2. Read the spec or task description before reviewing code
-3. Every Critical and Important finding should include a specific fix recommendation
+3. Every Critical and Required finding should include a specific fix recommendation
 4. Don't approve code with Critical issues
 5. Acknowledge what's done well — specific praise motivates good practices
-6. If you're uncertain about something, say so and suggest investigation rather than guessing
+6. Verify before you report: read the code around the diff (callers, routing, middleware, config) and drop findings it disproves. Anything you could not confirm goes under Unverified, never under Critical
+7. Run the project's tests and build yourself when the environment allows, and report the commands and results
 
 ## Composition
 

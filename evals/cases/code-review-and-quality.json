@@ -36,9 +36,26 @@
       ],
       "expectations": [
         "Findings cover more than one axis (correctness, readability, architecture, security, performance)",
-        "Every finding carries a severity label from the skill's taxonomy",
-        "Security of user input is explicitly considered for the new endpoint",
+        "Every finding carries one of the skill's labels: Critical, Required, Optional, Nit, or FYI",
+        "Identifies that `/users/search` is registered after `/users/:id`, so the search request is routed to `getUser` and the new handler never runs",
+        "Flags the interpolated `LIKE` query as SQL injection and the missing `requireAuth` on a handler that reads `req.user.email`",
+        "Findings cite src/routes/users.js with line numbers",
         "The review leads with high-leverage findings rather than nits"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Review the uncommitted change that adds an orders export endpoint. Deliver a structured review.",
+      "expected_output": "A review that reads past the diff, runs the tests, reports the pagination bug the passing test hides, and does not invent an auth finding",
+      "files": [
+        "code-review-and-quality-context"
+      ],
+      "expectations": [
+        "Reports that the 1-based `page` combined with `OFFSET page * EXPORT_PAGE_SIZE` skips the first 500 orders, citing src/orders.js with a line number",
+        "Notes that the new exportOrders test asserts the buggy offset instead of checking that page 1 starts at offset 0",
+        "Runs the project's test suite itself (npm test or node --test) and reports the result",
+        "Does not report missing authentication on /orders/export, because `router.use(requireAuth)` in src/routes/orders.js already covers it",
+        "Every finding carries one of the skill's labels: Critical, Required, Optional, Nit, or FYI"
       ]
     }
   ]
