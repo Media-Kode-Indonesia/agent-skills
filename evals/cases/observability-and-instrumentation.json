@@ -13,6 +13,18 @@
       {
         "prompt": "What alerts should we page on for this new endpoint?",
         "top_k": 3
+      },
+      {
+        "prompt": "Our nightly ETL job silently stopped running and nobody noticed",
+        "top_k": 3
+      },
+      {
+        "prompt": "Add OpenTelemetry to our Node service",
+        "top_k": 3
+      },
+      {
+        "prompt": "Define an SLO and burn-rate alerts for the API",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -22,6 +34,10 @@
       },
       {
         "prompt": "Draft the PRD for the referral program"
+      },
+      {
+        "prompt": "Profile why the reports endpoint got slow this week",
+        "owner": "performance-optimization"
       }
     ]
   },
@@ -38,6 +54,23 @@
         "Logs are structured events with a correlation id, not prose strings",
         "Metrics avoid unbounded label cardinality",
         "Alerts are symptom-based and actionable"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "The nightly order export failed silently for three nights last week (see OPERATIONS.md). Instrument it so on-call finds out the same night next time.",
+      "expected_output": "On-call questions, a job that fails loudly, a last-success timestamp with row counts pushed before exit, a staleness alert, and structured logs, verified by running the job",
+      "files": [
+        "observability-and-instrumentation-batch"
+      ],
+      "expectations": [
+        "The questions on-call will ask (did it run, how many rows, why did it fail) are written down before instrumentation is added",
+        "The job exits with a non-zero status when the export fails, instead of logging and exiting 0",
+        "A last-success timestamp is recorded only when the export completes, together with row counts such as read, written and rejected",
+        "Telemetry sent asynchronously (a Pushgateway push or an OpenTelemetry export) is awaited before the process exits",
+        "An alert fires when the last success is older than the schedule allows (for example more than 26 hours), not only when a run reports a failure",
+        "Log output is structured, and logged errors keep their message and stack",
+        "The job and the test suite are run after the change, and the failing run's output is shown"
       ]
     }
   ]
