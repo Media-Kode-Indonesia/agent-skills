@@ -94,7 +94,7 @@ bash hooks/session-start-test.sh
 
 Expected output: `session-start payload OK`. The script exits non-zero on any assertion failure.
 
-The simplify-ignore hook (`hooks/simplify-ignore.sh`, see [hooks/SIMPLIFY-IGNORE.md](hooks/SIMPLIFY-IGNORE.md)) hides blocks marked `simplify-ignore-start` / `simplify-ignore-end` from `/code-simplify`. A regression test at `hooks/simplify-ignore-test.sh` covers block filtering and the warning on malformed hook input. It needs `jq`, `perl`, and `shasum` or `sha1sum`. Run it from the repo root before opening any PR that touches `hooks/simplify-ignore.sh`:
+The simplify-ignore hook (`hooks/simplify-ignore.sh`, see [hooks/SIMPLIFY-IGNORE.md](hooks/SIMPLIFY-IGNORE.md)) hides blocks marked `simplify-ignore-start` / `simplify-ignore-end` from `/code-simplify`. A regression test at `hooks/simplify-ignore-test.sh` checks that the hook parses (`bash -n`), covers block filtering and the warning on malformed hook input, and runs the real hook through Read → Edit/Write → Stop round trips that must restore each file byte for byte. It needs `jq`, `perl`, and `shasum` or `sha1sum`. Run it from the repo root before opening any PR that touches `hooks/simplify-ignore.sh`:
 
 ```bash
 bash hooks/simplify-ignore-test.sh
