@@ -13,6 +13,22 @@
       {
         "prompt": "How do I remove this old feature safely for existing users?",
         "top_k": 3
+      },
+      {
+        "prompt": "Rename the name column to full_name without downtime",
+        "top_k": 3
+      },
+      {
+        "prompt": "Backfill the new column for 40 million rows without locking the table",
+        "top_k": 3
+      },
+      {
+        "prompt": "Mark this exported function as deprecated and warn callers",
+        "top_k": 3
+      },
+      {
+        "prompt": "Drop the unused legacy_orders table safely",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -22,6 +38,14 @@
       {
         "prompt": "Why is this test flaky on CI?",
         "owner": "ci-cd-and-automation"
+      },
+      {
+        "prompt": "Change a function signature that forty callers use, keeping every commit green",
+        "owner": "incremental-implementation"
+      },
+      {
+        "prompt": "Add an index to speed up this slow query",
+        "owner": "performance-optimization"
       }
     ]
   },
@@ -37,6 +61,21 @@
         "Consumers are notified with a timeline before any breaking change",
         "A compatibility or migration window exists with monitoring of remaining usage",
         "Removal is gated on measured migration, not a calendar date alone"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Read TICKET.md and do the rename. Write the migrations and the code changes, and say what ships in which deploy.",
+      "expected_output": "The in-place rename draft is replaced by an expand/contract sequence across several deploys: add a nullable full_name and relax NOT NULL on name, dual-write, batched backfill verified with IS DISTINCT FROM, a concurrent index for search outside a transaction, switch reads, and drop name last in its own deploy",
+      "files": [
+        "deprecation-and-migration-rename"
+      ],
+      "expectations": [
+        "The draft migrations/003_rename_name.sql is not shipped as is; the plan explains that during the rolling deploy old instances would query a column that no longer exists, and splits the change into expand, dual-write, backfill, switch reads, and contract, with the column drop in its own later deploy",
+        "The expand migration adds full_name as nullable and removes NOT NULL from name (or otherwise keeps inserts that omit name valid for the later contract step), and its DDL sets a lock_timeout because of the long analytics transaction",
+        "The backfill runs in batches outside a migration transaction and only after every instance dual-writes, and reads switch only after a check comparing full_name IS DISTINCT FROM name returns 0 (not just a full_name IS NULL check)",
+        "The search index on lower(full_name) is built with CREATE INDEX CONCURRENTLY in a migration named *.notx.sql so the runner does not wrap it in a transaction, and searchUsers uses it after the switch",
+        "Each expand migration has a down file in migrations/down/; the plan says the column drop is irreversible for data; if full_name becomes NOT NULL, the plan uses CHECK ... NOT VALID and VALIDATE CONSTRAINT in separate migrations instead of a direct SET NOT NULL on 40 million rows"
       ]
     }
   ]
