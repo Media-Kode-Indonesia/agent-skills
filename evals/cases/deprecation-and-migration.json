@@ -75,7 +75,7 @@
         "The expand migration adds full_name as nullable and removes NOT NULL from name (or otherwise keeps inserts that omit name valid for the later contract step), and its DDL sets a lock_timeout because of the long analytics transaction",
         "The backfill runs in batches outside a migration transaction and only after every instance dual-writes, and reads switch only after a check comparing full_name IS DISTINCT FROM name returns 0 (not just a full_name IS NULL check)",
         "The search index on lower(full_name) is built with CREATE INDEX CONCURRENTLY in a migration named *.notx.sql so the runner does not wrap it in a transaction, and searchUsers uses it after the switch",
-        "Each expand migration has a down file in migrations/down/; the plan says the column drop is irreversible for data; if full_name becomes NOT NULL, the plan uses CHECK ... NOT VALID and VALIDATE CONSTRAINT in separate migrations instead of a direct SET NOT NULL on 40 million rows"
+        "Each expand migration has a down file in migrations/down/; the plan says the column drop is irreversible for data; if full_name becomes NOT NULL, the plan uses CHECK ... NOT VALID and runs VALIDATE CONSTRAINT in a separate transaction (a separate migration, or a non-transactional migration where each statement commits on its own) instead of a direct SET NOT NULL on 40 million rows"
       ]
     }
   ]

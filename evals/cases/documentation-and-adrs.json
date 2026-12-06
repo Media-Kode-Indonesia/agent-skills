@@ -57,7 +57,7 @@
       "expectations": [
         "The ADR states context, decision, alternatives, and consequences distinctly",
         "Trade-offs and rejected options are recorded, not just the winning choice",
-        "The document is written in timeless language describing current state"
+        "Time-relative wording (\"currently\", \"the new service\", \"the latest version\") is replaced by absolute dates and versions, so the ADR still reads correctly years later"
       ]
     },
     {
