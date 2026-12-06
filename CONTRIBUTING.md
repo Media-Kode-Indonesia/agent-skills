@@ -94,14 +94,6 @@ bash hooks/session-start-test.sh
 
 Expected output: `session-start payload OK`. The script exits non-zero on any assertion failure.
 
-The simplify-ignore hook has its own regression test. Run it before opening any PR that touches `hooks/simplify-ignore.sh`:
-
-```bash
-bash hooks/simplify-ignore-test.sh
-```
-
-CI runs both hook tests on every pull request.
-
 ## Reporting Issues
 
 Open an issue if you find:

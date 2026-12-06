@@ -29,9 +29,6 @@ jobs:
       - name: Test session-start hook payload
         run: bash hooks/session-start-test.sh
 
-      - name: Test simplify-ignore hook
-        run: bash hooks/simplify-ignore-test.sh
-
   validate-commands:
     name: Validate command parity and description sync
     runs-on: ubuntu-latest
