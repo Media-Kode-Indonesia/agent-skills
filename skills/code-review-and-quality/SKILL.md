@@ -201,7 +201,7 @@ A confident wrong finding costs the author a round trip and teaches them to disc
 
 - **Read past the diff.** Open the whole file and the code the change touches: callers, route and middleware registration, config, schema. Real bugs often live in that interaction (a new `/users/search` route registered after `/users/:id`, which already matches it, never runs), and so do false alarms (missing auth that a router-level middleware already applies).
 - **Reproduce what you can.** A suspected bug is confirmed by a failing test or a one-off script, not by how plausible it sounds (see the Prove-It pattern in `test-driven-development`).
-- **Anchor it.** Cite `path:line` for every finding. If you can't point at a line, you don't have a finding yet.
+- **Anchor it.** Cite `path:line` for every finding. If you can't point at a line, you don't have a finding yet. When you review a diff, the path is the file the diff changes and the line is in that file's new version, counted from the hunk header: `@@ -1,3 +1,15 @@` puts the hunk's first line at line 1. A line number inside the `.diff` or patch file points the author at nothing they can open.
 - **Say what's unconfirmed.** If you couldn't verify a finding, mark it unverified and name the check that would settle it. Don't raise a suspicion to Critical to make sure it gets attention.
 - **Drop what doesn't survive.** A finding the surrounding code disproves is removed, not softened.
 
