@@ -1,6 +1,6 @@
 ---
 name: shipping-and-launch
-description: Prepares production launches. Use when preparing to deploy to production. Use when you need a pre-launch checklist, when setting up monitoring, when planning a staged rollout, or when you need a rollback strategy.
+description: Prepares production launches. Use when preparing to ship or deploy to production, or when you need a go/no-go before going live. Use when you need a pre-launch checklist, launch monitoring, a staged or canary release, a percentage rollout of a feature flag to users and its cleanup, or a rollback plan. Use when you need to roll back a bad deploy.
 ---
 
 # Shipping and Launch
@@ -16,6 +16,16 @@ Ship with confidence. The goal is not just to deploy — it's to deploy safely, 
 - Migrating data or infrastructure
 - Opening a beta or early access program
 - Any deployment that carries risk (all of them)
+- Rolling a feature flag out by percentage, or cleaning it up afterwards
+- Rolling back a bad deploy
+
+**Related skills:**
+- Deploy pipelines, required checks, and approval gates → `ci-cd-and-automation`
+- Dashboards, SLOs, and alert rules → `observability-and-instrumentation`
+- Schema changes the previous release must survive → `deprecation-and-migration`
+- Tagging the release and writing the changelog → `git-workflow-and-versioning`
+- Merging unfinished work behind a flag → `incremental-implementation`
+- Finding the cause after the rollback → `debugging-and-error-recovery`
 
 ## The Pre-Launch Checklist
 
@@ -41,7 +51,7 @@ Ship with confidence. The goal is not just to deploy — it's to deploy safely, 
 
 ### Performance
 
-- [ ] Core Web Vitals within "Good" thresholds
+- [ ] Core Web Vitals within "Good" thresholds at p75 (LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1)
 - [ ] No N+1 queries in critical paths
 - [ ] Images optimized (compression, responsive sizes, lazy loading)
 - [ ] Bundle size within budget
@@ -52,7 +62,7 @@ Ship with confidence. The goal is not just to deploy — it's to deploy safely, 
 
 - [ ] Keyboard navigation works for all interactive elements
 - [ ] Screen reader can convey page content and structure
-- [ ] Color contrast meets WCAG 2.1 AA (4.5:1 for text)
+- [ ] Color contrast meets WCAG 2.2 AA (4.5:1 for text; 3:1 for large text and UI components)
 - [ ] Focus management correct for modals and dynamic content
 - [ ] Error messages are descriptive and associated with form fields
 - [ ] No accessibility warnings in axe-core or Lighthouse
@@ -60,11 +70,12 @@ Ship with confidence. The goal is not just to deploy — it's to deploy safely, 
 ### Infrastructure
 
 - [ ] Environment variables set in production
-- [ ] Database migrations applied (or ready to apply)
+- [ ] Database migrations are backward compatible with the previous release and run before the code that needs them (expand/contract, see `deprecation-and-migration`)
+- [ ] The previous release's artifact (image or build) is kept and can be redeployed without a rebuild
 - [ ] DNS and SSL configured
 - [ ] CDN configured for static assets
 - [ ] Logging and error reporting configured
-- [ ] Health check endpoint exists and responds
+- [ ] Health checks exist and report the release version (commit SHA). The liveness check covers only the process itself: if it calls the database, a database outage restarts every instance at once (Spring Boot's probe documentation warns of this cascade). Dependency checks belong in readiness, and a readiness check on a shared dependency takes every instance out of rotation together, so decide which you want.
 
 ### Documentation
 
@@ -101,6 +112,20 @@ return null;
 5. CLEAN UP                 → Remove flag and dead code path after full rollout
 ```
 
+**Bucket users by a stable hash, not per request.** A percentage rollout must give the same user the same answer on every request, and raising the percentage must only add users:
+
+```typescript
+import { createHash } from 'node:crypto';
+
+// Bucket 0–9999 from flag key + user ID: stable across requests and servers.
+export function inRollout(flag: string, userId: string, percent: number): boolean {
+  const bucket = createHash('sha256').update(`${flag}:${userId}`).digest().readUInt32BE(0) % 10_000;
+  return bucket < percent * 100;
+}
+```
+
+In a run with 100,000 users at 25%, `Math.random() * 100 < 25` per request gave 37% of users a different version on their next request; the hash gave none, and every user who was in at 5% was still in at 25%. Flag services bucket this way too; make sure the key they hash is the user or account ID, not a session or request ID.
+
 **Rules:**
 - Every feature flag has an owner and an expiration date
 - Clean up flags within 2 weeks of full rollout
@@ -129,6 +154,7 @@ return null;
    └── Compare metrics: canary vs. baseline
    └── 24-48 hour monitoring window
    └── Advance only if all thresholds pass (see table below)
+   └── Judge on request counts, not hours (see below)
 
 5. GRADUAL increase (25% -> 50% -> 100%)
    └── Same monitoring at each step
@@ -150,6 +176,8 @@ Use these thresholds to decide whether to advance, hold, or roll back at each st
 | Client JS errors | No new error types | New errors at <0.1% of sessions | New errors at >0.1% of sessions |
 | Business metrics | Neutral or positive | Decline <5% (may be noise) | Decline >5% |
 
+**A stage needs enough traffic to show a difference.** With a 0.5% baseline error rate, telling a doubled error rate apart from noise (80% power, 5% false alarms) takes about 1,600 requests in the canary; at a 0.1% baseline, about 8,000. A 5% canary on a service that gets 2,000 requests an hour sees 100 an hour, so it needs most of a day, whatever the calendar says. Compare canary and baseline over the same window, not before and after.
+
 ### When to Roll Back
 
 Roll back immediately if:
@@ -161,73 +189,29 @@ Roll back immediately if:
 
 ## Monitoring and Observability
 
-### What to Monitor
+### What to Watch During the Launch
+
+Have the dashboard open before the deploy starts, with canary and baseline side by side and every series tagged with the release version. How to build the metrics, SLOs, and alerts behind it is in `observability-and-instrumentation`.
 
 ```
-Application metrics:
-├── Error rate (total and by endpoint)
-├── Response time (p50, p95, p99)
-├── Request volume
-├── Active users
-└── Key business metrics (conversion, engagement)
-
-Infrastructure metrics:
-├── CPU and memory utilization
-├── Database connection pool usage
-├── Disk space
-├── Network latency
-└── Queue depth (if applicable)
-
-Client metrics:
-├── Core Web Vitals (LCP, INP, CLS)
-├── JavaScript errors
-├── API error rates from client perspective
-└── Page load time
+Application:     error rate and p95/p99 latency per endpoint, request volume,
+                 the business metric the feature should move
+Infrastructure:  CPU and memory, database connection pool, queue depth
+Client:          JavaScript errors (new types), Core Web Vitals, API errors seen by the client
 ```
 
 ### Error Reporting
 
-```typescript
-// Set up error boundary with reporting
-class ErrorBoundary extends React.Component {
-  componentDidCatch(error: Error, info: React.ErrorInfo) {
-    // Report to error tracking service
-    reportError(error, {
-      componentStack: info.componentStack,
-      userId: getCurrentUser()?.id,
-      page: window.location.pathname,
-    });
-  }
+Error reporting has to work before launch, from both the browser and the server, with the release version attached to every event so new errors stand out from old ones. After the deploy, trigger a test error in production and confirm it arrives.
 
-  render() {
-    if (this.state.hasError) {
-      return <ErrorFallback onRetry={() => this.setState({ hasError: false })} />;
-    }
-    return this.props.children;
-  }
-}
-
-// Server-side error reporting
-app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
-  reportError(err, {
-    method: req.method,
-    url: req.url,
-    userId: req.user?.id,
-  });
-
-  // Don't expose internals to users
-  res.status(500).json({
-    error: { code: 'INTERNAL_ERROR', message: 'Something went wrong' },
-  });
-});
-```
+In React, an error boundary needs `static getDerivedStateFromError` to render its fallback; `componentDidCatch` only reports. In a run, a boundary with only `componentDidCatch` and no initial state crashed with `Cannot read properties of null (reading 'hasError')`: a blank page, and nothing reported. The working pattern is in `debugging-and-error-recovery`.
 
 ### Post-Launch Verification
 
 In the first hour after launch:
 
 ```
-1. Check health endpoint returns 200
+1. Confirm the new version is serving: the health or version endpoint returns the new commit SHA on every instance (a 200 from an instance still on the old release proves nothing)
 2. Check error monitoring dashboard (no new error types)
 3. Check latency dashboard (no regression)
 4. Test the critical user flow manually
@@ -250,19 +234,26 @@ Every deployment needs a rollback plan before it happens:
 ### Rollback Steps
 1. Disable feature flag (if applicable)
    OR
-1. Deploy previous version: `git revert <commit> && git push`
-2. Verify rollback: health check, error monitoring
-3. Communicate: notify team of rollback
+1. Redeploy the previous artifact: [command, e.g. `kubectl rollout undo deployment/api`,
+   or your platform's "redeploy previous release"]. Don't rebuild from a revert first:
+   that waits for the whole CI pipeline.
+2. Verify rollback: version endpoint shows the old SHA, error rate back to baseline
+3. Revert the change on main so the next deploy doesn't bring it back:
+   `git revert <sha>`, or `git revert -m 1 <merge-sha>` for a merge commit
+4. Communicate: notify team of rollback
 
 ### Database Considerations
-- Migration [X] has a rollback: `npx prisma migrate rollback`
-- Data inserted by new feature: [preserved / cleaned up]
+- Schema is backward compatible: the previous release runs against it, so roll back
+  the code, not the schema
+- Data written by the new release: [preserved / cleaned up, and how]
 
-### Time to Rollback
-- Feature flag: < 1 minute
-- Redeploy previous version: < 5 minutes
-- Database rollback: < 15 minutes
+### Time to Rollback (measured in a drill, not guessed)
+- Feature flag: [seconds]
+- Redeploy previous artifact: [minutes]
+- Rebuild from a revert: [your CI pipeline's duration]
 ```
+
+**Roll back code, not schema.** A down migration that drops a column also drops every value written since the deploy, which is why the schema must stay compatible with the previous release (`deprecation-and-migration`). Know your migration tool's real procedure before you need it: Prisma Migrate, for example, has no rollback command (`prisma migrate rollback` printed `Unknown command "rollback"` in Prisma 7.10), and `git revert` refuses a merge commit unless you pass `-m 1`.
 ## See Also
 
 - For the project-wide Definition of Done that every change must clear before this checklist, see `references/definition-of-done.md`
@@ -279,6 +270,9 @@ Every deployment needs a rollback plan before it happens:
 | "Monitoring is overhead" | Not having monitoring means you discover problems from user complaints instead of dashboards. |
 | "We'll add monitoring later" | Add it before launch. You can't debug what you can't see. |
 | "Rolling back is admitting failure" | Rolling back is responsible engineering. Shipping a broken feature is the failure. |
+| "The health check is green, so the deploy worked" | Instances still on the old release answer health checks too. Check the version that is serving, the error rate, and the critical flow. |
+| "The canary ran for 24 hours with no errors" | At low traffic, a day can hold too few requests to show anything. Count requests, not hours. |
+| "We can roll back the migration if it goes wrong" | A down migration loses the data written since the deploy. Keep the schema compatible and roll back the code. |
 
 ## Red Flags
 
@@ -289,6 +283,10 @@ Every deployment needs a rollback plan before it happens:
 - No one monitoring the deploy for the first hour
 - Production environment configuration done by memory, not code
 - "It's Friday afternoon, let's ship it"
+- Percentage rollout decided per request (`Math.random()`) instead of by a stable hash of the user
+- A rollback plan that rebuilds from a revert, or depends on a down migration, and was never timed
+- A liveness check that calls the database
+- Errors and metrics not tagged with the release version
 
 ## Verification
 
@@ -296,13 +294,15 @@ Before deploying:
 
 - [ ] Pre-launch checklist completed (all sections green)
 - [ ] Feature flag configured (if applicable)
-- [ ] Rollback plan documented
+- [ ] Rollback plan documented, with a timed drill of the redeploy of the previous artifact
+- [ ] Migrations are backward compatible with the previous release
 - [ ] Monitoring dashboards set up
 - [ ] Team notified of deployment
 
 After deploying:
 
-- [ ] Health check returns 200
+- [ ] Every instance serves the new version (version endpoint shows the new SHA)
+- [ ] A test error reached error tracking, tagged with the release
 - [ ] Error rate is normal
 - [ ] Latency is normal
 - [ ] Critical user flow works

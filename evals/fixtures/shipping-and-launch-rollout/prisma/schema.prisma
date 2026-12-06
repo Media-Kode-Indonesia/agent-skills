@@ -1,0 +1,10 @@
+datasource db {
+  provider = "postgresql"
+}
+
+model Cart {
+  id        String   @id @default(cuid())
+  userId    String?
+  sessionId String?  @unique
+  createdAt DateTime @default(now())
+}

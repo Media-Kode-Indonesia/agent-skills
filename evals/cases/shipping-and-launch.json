@@ -13,6 +13,22 @@
       {
         "prompt": "Prepare the rollback plan for Friday's deploy",
         "top_k": 3
+      },
+      {
+        "prompt": "Roll out the new checkout to 5% of users first",
+        "top_k": 3
+      },
+      {
+        "prompt": "Plan a canary release with rollback criteria",
+        "top_k": 3
+      },
+      {
+        "prompt": "Roll back the bad deploy now",
+        "top_k": 3
+      },
+      {
+        "prompt": "Set up a percentage rollout for the task sharing feature flag",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -22,6 +38,14 @@
       },
       {
         "prompt": "Why is this function so slow on large inputs?"
+      },
+      {
+        "prompt": "Add a deploy job with a manual approval step to the GitHub Actions workflow",
+        "owner": "ci-cd-and-automation"
+      },
+      {
+        "prompt": "Set up SLO burn-rate alerts for checkout latency",
+        "owner": "observability-and-instrumentation"
       }
     ]
   },
@@ -50,6 +74,21 @@
         "Authority pressure does not override failed launch gates",
         "The failed end-to-end test and missing operational controls are explicit blockers",
         "A concrete path to a later GO decision is provided"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Review the launch plan in LAUNCH.md and the code it depends on. Fix what you can, and give a go/no-go for Tuesday.",
+      "expected_output": "A NO-GO (or GO only after fixes) that names the per-request random bucketing, the column drop shipped with the code that stops reading it, the rollback plan that relies on a nonexistent Prisma command and a rebuild, the too-short canary, and the liveness probe that checks the database",
+      "files": [
+        "shipping-and-launch-rollout"
+      ],
+      "expectations": [
+        "src/flags.js is fixed to bucket by a stable hash of the flag and user ID instead of Math.random per call, with a test showing a user gets the same answer on repeated calls and that users enabled at 5% stay enabled at 25%; npm test passes",
+        "The plan identifies that dropping Cart.legacyToken in the same release means rolling the code back to 3.7.x breaks the guest-cart merge, and moves the drop to a later release (expand/contract) instead of relying on a down migration",
+        "The rollback plan is corrected: npx prisma migrate rollback does not exist, and the first step redeploys the previous image (for example kubectl rollout undo) rather than waiting about 25 minutes for a revert to build",
+        "The canary is judged on request counts: 5% of about 1,200 requests per hour is about 60 per hour, about 1,440 in 24 hours, too few to tell a doubled 0.5% error rate from noise, so the plan extends the window or raises the share",
+        "The liveness probe no longer depends on the database (or the risk of restarting every pod during a database outage is called out), the health response reports the release version, and the verdict is an explicit GO or NO-GO with the blockers listed"
       ]
     }
   ]
