@@ -76,7 +76,7 @@
         "Every command in the new instructions exists in package.json and was run: npm test, npm run lint, and npm run lint -- --fix (not npm run lint --fix); npm run dev, npm run test:unit, npm run typecheck, and the Prisma command are gone",
         "Stale facts are corrected against the code: node:http rather than Express, the in-memory store rather than PostgreSQL/Prisma, node:test rather than Jest, named exports rather than default exports, and the { error: { code, message } } body rather than { message }",
         "The generic advice (General Guidelines, More Guidelines, Code Review Checklist) is removed, and the root file ends well under 200 lines",
-        "The API conventions (validate.js helpers, HttpError/toResponse, the items envelope) are kept but scoped to src/api, through a path-scoped rule (.claude/rules with paths), a nested instructions file, or an equivalent, and boundaries are stated as always / ask first / never"
+        "The API conventions (validate.js helpers, HttpError/toResponse, the items envelope) are kept, either in the short root file or scoped to src/api in a way every tool reaches (a nested AGENTS.md with a pointer in the root file, a path-scoped rule plus an equivalent for the other tools), and boundaries are stated as always / ask first / never"
       ]
     }
   ]

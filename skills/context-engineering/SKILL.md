@@ -81,7 +81,7 @@ Create a rules file that persists across sessions. This is the highest-leverage 
 
 **Every command in it must run as written.** The agent copies them exactly. In a run, `npm run lint --fix` passed nothing to the lint script (npm keeps the flag for itself); `npm run lint -- --fix` passed `--fix`. Run each command once after writing the file.
 
-**Keep it short, and load detail only where it applies.** Claude Code's documentation targets under 200 lines per `CLAUDE.md`, because longer files consume more context and reduce adherence. Leave out what the agent can see in the code or would do anyway ("write clean code"). Move rules that apply to one area out of the root file:
+**Keep it short, and load detail only where it applies.** Claude Code's documentation targets under 200 lines per `CLAUDE.md`, because longer files consume more context and reduce adherence. Leave out what the agent can see in the code or would do anyway ("write clean code"). As the root file grows toward that limit, move rules that apply to one area out of it. A few lines that most of the code follows can stay, since every tool loads the root file:
 
 - **Path-scoped rules.** In Claude Code, a file in `.claude/rules/` with `paths:` frontmatter loads only when the agent reads or edits a matching file:
   ```markdown
