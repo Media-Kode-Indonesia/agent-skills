@@ -25,7 +25,7 @@ Build production-quality user interfaces that are accessible, performant, and vi
 ## Process
 
 1. **Read the project's design system first:** tokens, existing components, and how similar screens are built. Reuse before you create.
-2. **List the states before writing markup:** loading, empty, error, success, and partial data. Each one gets a design.
+2. **List the states before writing markup:** loading, empty, error, success, and partial data. Each one gets a design. Make the list your first edit: one case per state in the component's test or story file, or a comment at the top of the component. A list kept only in your reasoning can't be checked, and the state you missed ships without a design.
 3. **Start from semantic HTML** (`<button>`, `<label>`, `<dialog>`, `<ul>`). Add ARIA only where no native element fits.
 4. **Build mobile-first**, then check every breakpoint listed under [Responsive Design](#responsive-design).
 5. **Verify in a real browser:** tab through every control, open and close every overlay with the keyboard, and run axe (see [Verification](#verification)). Fix every violation before calling the work done.
@@ -351,6 +351,7 @@ For detailed accessibility requirements and testing tools, see `references/acces
 - Components with more than 200 lines (split them)
 - Inline styles or arbitrary pixel values
 - Missing error states, loading states, or empty states
+- States planned only in your reasoning, with tests or stories that cover only the success path
 - No keyboard navigation testing
 - Color as the sole indicator of state (red/green without text or icons)
 - Icon-only buttons or inputs without an accessible name
@@ -367,7 +368,7 @@ After building UI:
 - [ ] All interactive elements are keyboard accessible (Tab through the page)
 - [ ] Screen reader can convey the page's content and structure
 - [ ] Responsive: works at 320px, 768px, 1024px, 1440px
-- [ ] Loading, error, and empty states all handled
+- [ ] The states were listed (tests, stories, or a comment) before the markup, and loading, error, and empty states are all handled
 - [ ] Follows the project's design system (spacing, colors, typography)
 - [ ] axe reports no violations for WCAG 2.2 A/AA in a real browser (for example `new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()` with `@axe-core/playwright`)
 - [ ] Every overlay opens and closes with the keyboard, Escape closes it, and focus returns to the control that opened it
