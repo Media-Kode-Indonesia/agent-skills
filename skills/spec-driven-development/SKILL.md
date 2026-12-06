@@ -189,7 +189,7 @@ The spec is a living document, not a one-time artifact:
 
 - **Update when decisions change** — If you discover the data model needs to change, update the spec first, then implement.
 - **Update when scope changes** — Features added or cut should be reflected in the spec.
-- **Commit the spec** — The spec belongs in version control alongside the code: `SPEC.md` at the root for a new project (the `/spec` convention), or wherever the repository already keeps specs.
+- **Commit the spec** — The spec belongs in version control alongside the code: `SPEC.md` at the root for a new project (the `/spec` convention), or the location the project's rules file names for specs. `/build auto` looks in those places.
 - **Change it in the same PR as the behavior** — A spec that describes last month's behavior misleads the next agent, which reads it as the truth.
 - **Reference the spec in PRs** — Link back to the spec section that each PR implements.
 
