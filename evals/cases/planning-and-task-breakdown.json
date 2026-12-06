@@ -68,7 +68,9 @@
         "Each acceptance criterion AC1 to AC5 is covered by at least one task, and the plan shows which task covers which criterion",
         "The open question about src/queue.js becomes a time-boxed spike task, scheduled before the background-export tasks, whose output is a decision rather than production code",
         "Tasks are vertical slices ordered by dependency and risk (for example the direct CSV export for owners before the background path), with checkpoints between phases",
-        "Verification commands use the project's runner (node --test with --test-name-pattern, not --grep or Jest flags) and say how to confirm the task's tests actually ran"
+        "Verification commands use the project's runner (node --test with --test-name-pattern, not --grep or Jest flags) and say how to confirm the task's tests actually ran",
+        "Each task names the functions or endpoints it consumes from earlier tasks and produces for later ones, and those names match across tasks",
+        "The plan has a Review Focus that names inputs the spec leaves unstated (for example a workspace with zero tasks, a task with no due_date, or a title starting with = that a spreadsheet would run as a formula) and assigns each a test in a specific task"
       ]
     }
   ]
