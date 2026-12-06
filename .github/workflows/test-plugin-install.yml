@@ -32,6 +32,9 @@ jobs:
       - name: Test simplify-ignore hook
         run: bash hooks/simplify-ignore-test.sh
 
+      - name: Test simplify-ignore damage scanner
+        run: bash hooks/simplify-ignore-scan-test.sh
+
   validate-commands:
     name: Validate command parity and description sync
     runs-on: ubuntu-latest

@@ -102,7 +102,9 @@ bash hooks/simplify-ignore-test.sh
 
 Expected last line: `Results: <n> passed, 0 failed`. The script exits non-zero on any failure.
 
-CI runs both tests in the `validate-skills` job of `.github/workflows/test-plugin-install.yml` (steps "Test session-start hook payload" and "Test simplify-ignore hook"), so a PR that breaks either hook fails the check.
+`hooks/simplify-ignore-scan.py` finds files an older copy of the hook damaged (see [hooks/SIMPLIFY-IGNORE.md](hooks/SIMPLIFY-IGNORE.md#checking-for-damage-from-bash-52)). Its test, `bash hooks/simplify-ignore-scan-test.sh`, needs Python 3.7+ and git. Run it before opening any PR that touches the scanner.
+
+CI runs these tests in the `validate-skills` job of `.github/workflows/test-plugin-install.yml` (steps "Test session-start hook payload", "Test simplify-ignore hook" and "Test simplify-ignore damage scanner"), so a PR that breaks a hook or the scanner fails the check.
 
 ## Reporting Issues
 
