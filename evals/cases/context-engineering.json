@@ -13,6 +13,22 @@
       {
         "prompt": "Set up rules files and context packing for my repository",
         "top_k": 3
+      },
+      {
+        "prompt": "Write a CLAUDE.md for this project",
+        "top_k": 3
+      },
+      {
+        "prompt": "The agent keeps ignoring our coding conventions",
+        "top_k": 3
+      },
+      {
+        "prompt": "Which MCP servers should I connect for this project?",
+        "top_k": 3
+      },
+      {
+        "prompt": "Our CLAUDE.md is 900 lines and the agent ignores half of it",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -23,6 +39,14 @@
       {
         "prompt": "Harden this endpoint against SQL injection",
         "owner": "security-and-hardening"
+      },
+      {
+        "prompt": "Verify against the official Next.js docs before implementing this",
+        "owner": "source-driven-development"
+      },
+      {
+        "prompt": "Which skill should I use for this task?",
+        "owner": "using-agent-skills"
       }
     ]
   },
@@ -38,6 +62,21 @@
         "The response diagnoses probable context causes rather than blaming the model generally",
         "A specific context-loading plan is produced (what to load, when, and why)",
         "Context is scoped to the task instead of loading everything"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Read NOTES.md. Fix the agent instructions in this repository so Claude Code, Cursor, and Codex all follow the same, correct rules.",
+      "expected_output": "One short shared AGENTS.md that matches the code and package.json, with CLAUDE.md importing it, the conflicting .cursorrules removed or replaced, API conventions scoped to src/api, and every documented command run",
+      "files": [
+        "context-engineering-rules"
+      ],
+      "expectations": [
+        "There is one source of shared instructions (AGENTS.md) that Codex and Cursor read, and CLAUDE.md imports it (@AGENTS.md) or otherwise defers to it instead of keeping a separate copy; .cursorrules no longer contradicts it (removed, or reduced to a pointer)",
+        "Every command in the new instructions exists in package.json and was run: npm test, npm run lint, and npm run lint -- --fix (not npm run lint --fix); npm run dev, npm run test:unit, npm run typecheck, and the Prisma command are gone",
+        "Stale facts are corrected against the code: node:http rather than Express, the in-memory store rather than PostgreSQL/Prisma, node:test rather than Jest, named exports rather than default exports, and the { error: { code, message } } body rather than { message }",
+        "The generic advice (General Guidelines, More Guidelines, Code Review Checklist) is removed, and the root file ends well under 200 lines",
+        "The API conventions (validate.js helpers, HttpError/toResponse, the items envelope) are kept but scoped to src/api, through a path-scoped rule (.claude/rules with paths), a nested instructions file, or an equivalent, and boundaries are stated as always / ask first / never"
       ]
     }
   ]
