@@ -43,9 +43,10 @@ Avoid forcing consumers to choose between multiple versions of the same dependen
 1. **Name the consumers and how they upgrade.** A web app deployed with the server can change in the same release; a mobile app or a partner integration runs old code for months. Write down which consumers exist; it decides which changes are breaking.
 2. **Write the contract before the code:** TypeScript types or a schema (Zod, OpenAPI, GraphQL SDL), covering error responses as well as success.
 3. **Settle the cross-cutting rules once:** error format, naming, wire formats, pagination, idempotency, concurrency. The sections below give the defaults.
-4. **Check every change against the compatibility table** in [Evolving a Contract](#evolving-a-contract). Review the diff of the contract file itself (OpenAPI document, GraphQL SDL, exported `.d.ts`), not only the implementation.
-5. **Test the contract.** Validate real responses, including error responses, against the published schema in the test suite, and run it.
-6. **Commit the contract and its documentation with the implementation.**
+4. **Keep the brief and your decisions apart.** Any requirement the brief or ticket doesn't state is a decision you made. That includes auth on an endpoint the brief calls public, a required header, a size or time limit, an extra endpoint, and a default from this skill. List each one in an "Assumptions and additions" section of the design doc or the contract's description, with its reason, so the user can confirm or strike it. A reason is a rule in this skill or something you can point to in the repository. It is never a fact about the consumers that you supplied yourself ("the mobile app retries on timeouts").
+5. **Check every change against the compatibility table** in [Evolving a Contract](#evolving-a-contract). Review the diff of the contract file itself (OpenAPI document, GraphQL SDL, exported `.d.ts`), not only the implementation.
+6. **Test the contract.** Validate real responses, including error responses, against the published schema in the test suite, and run it.
+7. **Commit the contract and its documentation with the implementation.**
 
 ### Contract First
 
@@ -359,11 +360,13 @@ getTask('task_1'); // compile error: plain strings must go through parseTaskId
 | "The field is a Date in our types" | JSON delivers a string. The type lies, and the first `.getTime()` throws. |
 | "Nobody uses that undocumented behavior" | Hyrum's Law: if it's observable, somebody depends on it. Treat every public behavior as a commitment. |
 | "We can just maintain two versions" | Multiple versions multiply maintenance cost and create diamond dependency problems. Prefer the One-Version Rule. |
+| "It's a sensible default, so it doesn't need flagging" | It's sensible to you. The user can't tell your defaults from their requirements unless you mark them, and an unmarked addition ships as if someone asked for it. |
 | "Internal APIs don't need contracts" | Internal consumers are still consumers. Contracts prevent coupling and enable parallel work. |
 
 ## Red Flags
 
 - Endpoints that return different shapes depending on conditions
+- Requirements the brief never stated written into the contract as settled, or justified with facts about the consumers that nobody gave you
 - Inconsistent error formats or status codes across endpoints
 - Validation scattered throughout internal code instead of at boundaries
 - Breaking changes to existing fields (type changes, removals, renames), or new enum values shipped without checking old clients
@@ -391,3 +394,4 @@ After designing or changing an API:
 - [ ] Non-idempotent creates accept an idempotency key; racing updates use `If-Match` or a version check
 - [ ] Contract tests validate real responses, including errors, against the schema, and the test run passes
 - [ ] Naming follows consistent conventions across all endpoints
+- [ ] Every requirement the brief didn't state is listed under "Assumptions and additions" with its reason, and none rests on an invented fact
