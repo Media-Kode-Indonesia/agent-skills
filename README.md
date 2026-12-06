@@ -249,7 +249,7 @@ The commands above are entry points. The pack includes 24 skills total — 23 li
 
 | Skill | What It Does | Use When |
 |-------|-------------|----------|
-| [git-workflow-and-versioning](skills/git-workflow-and-versioning/SKILL.md) | Trunk-based development, atomic commits, change sizing (~100 lines), the commit-as-save-point pattern | Making any code change (always) |
+| [git-workflow-and-versioning](skills/git-workflow-and-versioning/SKILL.md) | Trunk-based development, atomic Conventional Commits, conflict resolution (zdiff3, lockfiles), safe undo and recovery, `--force-with-lease --force-if-includes`, worktrees for parallel agents, semver, tags and changelogs | Committing, branching, resolving conflicts, undoing work, or cutting a release |
 | [ci-cd-and-automation](skills/ci-cd-and-automation/SKILL.md) | Shift Left, quality gate pipelines, workflow security (permissions, SHA pinning, injection), deploy and rollback jobs, CI speed, failure feedback loops | Setting up, securing, or speeding up build and deploy pipelines |
 | [deprecation-and-migration](skills/deprecation-and-migration/SKILL.md) | Code-as-liability mindset, compulsory vs advisory deprecation, migration patterns, zombie code removal | Removing old systems, migrating users, or sunsetting features |
 | [documentation-and-adrs](skills/documentation-and-adrs/SKILL.md) | Architecture Decision Records, API docs, inline documentation standards - document the *why* | Making architectural decisions, changing APIs, or shipping features |
