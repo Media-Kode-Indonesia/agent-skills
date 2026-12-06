@@ -209,7 +209,7 @@ The commands above are entry points. The pack includes 24 skills total — 23 li
 |-------|-------------|----------|
 | [interview-me](skills/interview-me/SKILL.md) | One-question-at-a-time interview that extracts what the user actually wants instead of what they think they should want, until ~95% confidence | The ask is underspecified, or the user invokes "interview me" / "grill me" |
 | [idea-refine](skills/idea-refine/SKILL.md) | Structured divergent/convergent thinking to turn vague ideas into concrete proposals | You have a rough concept that needs exploration |
-| [spec-driven-development](skills/spec-driven-development/SKILL.md) | Write a PRD covering objectives, commands, structure, code style, testing, and boundaries before any code | Starting a new project, feature, or significant change |
+| [spec-driven-development](skills/spec-driven-development/SKILL.md) | Write a spec before any code: objective, scope and non-goals, acceptance criteria a test could fail, edge cases, and non-functional requirements, linking the project's rules file for commands and conventions | Starting a new project, feature, or significant change |
 
 ### Plan - Break it down
 
