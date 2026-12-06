@@ -16,30 +16,33 @@ When a task arrives, identify the development phase and apply the corresponding 
 ```
 Task arrives
     │
-    ├── Don't know what you want yet? ──────→ interview-me
-    ├── Have a rough concept, need variants? → idea-refine
-    ├── New project/feature/change? ──→ spec-driven-development
-    ├── Have a spec, need tasks? ──────→ planning-and-task-breakdown
-    ├── Implementing code? ────────────→ incremental-implementation
-    │   ├── UI work? ─────────────────→ frontend-ui-engineering
-    │   ├── API work? ────────────────→ api-and-interface-design
-    │   ├── Need better context? ─────→ context-engineering
-    │   ├── Need doc-verified code? ───→ source-driven-development
-    │   └── Stakes high / unfamiliar code? ──→ doubt-driven-development
-    ├── Writing/running tests? ────────→ test-driven-development
-    │   └── Browser-based? ───────────→ browser-testing-with-devtools
-    ├── Something broke? ──────────────→ debugging-and-error-recovery
-    ├── Reviewing code? ───────────────→ code-review-and-quality
-    │   ├── Too complex? ─────────────→ code-simplification
-    │   ├── Security concerns? ───────→ security-and-hardening
-    │   └── Performance concerns? ────→ performance-optimization
-    ├── Committing/branching? ─────────→ git-workflow-and-versioning
-    ├── CI/CD pipeline work? ──────────→ ci-cd-and-automation
-    ├── Deprecating/migrating? ────────→ deprecation-and-migration
-    ├── Writing docs/ADRs? ───────────→ documentation-and-adrs
-    ├── Adding logs/metrics/alerts? ───→ observability-and-instrumentation
-    └── Deploying/launching? ─────────→ shipping-and-launch
+    ├── Don't know what you want yet? ──────────→ interview-me
+    ├── Have a rough concept, need variants? ───→ idea-refine
+    ├── New project/feature/change, no spec? ───→ spec-driven-development
+    ├── Have a spec, need tasks? ───────────────→ planning-and-task-breakdown
+    ├── Implementing code? ─────────────────────→ incremental-implementation
+    │   ├── UI work? ───────────────────────────→ frontend-ui-engineering
+    │   ├── API or module contract? ────────────→ api-and-interface-design
+    │   ├── Library API you'd write from memory? → source-driven-development
+    │   └── Stakes high / unfamiliar code? ─────→ doubt-driven-development
+    ├── Writing/running tests? ─────────────────→ test-driven-development
+    ├── Need runtime evidence from a browser? ──→ browser-testing-with-devtools
+    ├── Something broke? ───────────────────────→ debugging-and-error-recovery
+    │   └── Right after a deploy or flag change? → contain first: roll back (shipping-and-launch)
+    ├── Auth, user input, secrets, untrusted data? → security-and-hardening
+    ├── Something is slow, or a perf budget? ───→ performance-optimization
+    ├── Reviewing code? ────────────────────────→ code-review-and-quality
+    │   └── Too complex? ───────────────────────→ code-simplification
+    ├── Rules file, context, or MCP setup? ─────→ context-engineering
+    ├── Committing, branching, releasing? ──────→ git-workflow-and-versioning
+    ├── CI/CD pipeline work? ───────────────────→ ci-cd-and-automation
+    ├── Deprecating, migrating, schema change? ─→ deprecation-and-migration
+    ├── Writing docs/ADRs? ─────────────────────→ documentation-and-adrs
+    ├── Adding logs/metrics/alerts? ────────────→ observability-and-instrumentation
+    └── Deploying/launching? ───────────────────→ shipping-and-launch
 ```
+
+Security and performance apply while building, not only in review: route there as soon as the work touches them. When a task matches several branches, start with the earliest phase that isn't done yet.
 
 ## Core Operating Behaviors
 
@@ -112,55 +115,17 @@ Every skill includes a verification step. A task is not complete until verificat
 
 Per-skill verification is the local check. The project-wide bar that applies to *every* change, regardless of which skill is active, is the Definition of Done: tests pass, no regressions, behavior verified at runtime, docs updated. See `references/definition-of-done.md`. It complements each task's acceptance criteria rather than replacing them.
 
-## Failure Modes to Avoid
-
-These are the subtle errors that look like productivity but create problems:
-
-1. Making wrong assumptions without checking
-2. Not managing your own confusion — plowing ahead when lost
-3. Not surfacing inconsistencies you notice
-4. Not presenting tradeoffs on non-obvious decisions
-5. Being sycophantic ("Of course!") to approaches with clear problems
-6. Overcomplicating code and APIs
-7. Modifying code or comments orthogonal to the task
-8. Removing things you don't fully understand
-9. Building without a spec because "it's obvious"
-10. Skipping verification because "it looks right"
-
 ## Skill Rules
 
 1. **Check for an applicable skill before starting work.** Skills encode processes that prevent common mistakes.
 
-2. **Skills are workflows, not suggestions.** Follow the steps in order. Don't skip verification steps.
+2. **Skills are workflows, not suggestions.** Read the whole `SKILL.md` before acting, follow the steps in order, and open a supporting file when the skill points to it. Don't skip verification steps.
 
-3. **Multiple skills can apply.** A feature implementation might involve `idea-refine` → `spec-driven-development` → `planning-and-task-breakdown` → `incremental-implementation` → `test-driven-development` → `code-review-and-quality` → `code-simplification` → `shipping-and-launch` in sequence.
+3. **Follow hand-offs.** Many skills name where their scope ends ("Hand off to another skill when", "When NOT to use"). When the work crosses that line, switch skills instead of stretching the current one.
 
-4. **When in doubt, start with a spec.** If the task is non-trivial and there's no spec, begin with `spec-driven-development`.
+4. **Multiple skills can apply.** A feature might run `interview-me` → `idea-refine` → `spec-driven-development` → `planning-and-task-breakdown` → `incremental-implementation` (instrumenting with `observability-and-instrumentation` as you build, and `doubt-driven-development` on non-trivial decisions) → `test-driven-development` → `code-review-and-quality` → `code-simplification` → `git-workflow-and-versioning` → `documentation-and-adrs` → `shipping-and-launch`. A bug fix might only need `debugging-and-error-recovery` → `test-driven-development` → `code-review-and-quality`; a production regression adds containment first: roll back (`shipping-and-launch`), then debug the reverted change.
 
-## Lifecycle Sequence
-
-For a complete feature, the typical skill sequence is:
-
-```
-1.  interview-me                → Extract what the user actually wants
-2.  idea-refine                 → Refine vague ideas
-3.  spec-driven-development     → Define what we're building
-4.  planning-and-task-breakdown → Break into verifiable chunks
-5.  context-engineering         → Load the right context
-6.  source-driven-development   → Verify against official docs
-7.  incremental-implementation  → Build slice by slice
-8.  observability-and-instrumentation → Instrument as you build (runs parallel with 7-9, not after)
-9.  doubt-driven-development    → Cross-examine non-trivial decisions in-flight
-10. test-driven-development     → Prove each slice works
-11. code-review-and-quality     → Review before merge
-12. code-simplification         → Reduce unnecessary complexity while preserving behavior
-13. git-workflow-and-versioning → Clean commit history
-14. documentation-and-adrs      → Document decisions
-15. deprecation-and-migration   → Retire old systems and move users safely when needed
-16. shipping-and-launch         → Deploy safely
-```
-
-Not every task needs every skill. A bug fix might only need: `debugging-and-error-recovery` → `test-driven-development` → `code-review-and-quality`.
+5. **When in doubt, start with a spec.** If the task is non-trivial and there's no spec, begin with `spec-driven-development`; if you can't yet say what the user wants, `interview-me` comes first.
 
 ## Quick Reference
 
@@ -173,19 +138,19 @@ Not every task needs every skill. A bug fix might only need: `debugging-and-erro
 | Build | incremental-implementation | Thin vertical slices, test each before expanding |
 | Build | source-driven-development | Verify against official docs before implementing |
 | Build | doubt-driven-development | Adversarial fresh-context review of every non-trivial decision |
-| Build | context-engineering | Right context at the right time |
+| Build | context-engineering | Rules files, context loading, and MCP choices |
 | Build | frontend-ui-engineering | Production-quality UI with accessibility |
 | Build | api-and-interface-design | Stable interfaces with clear contracts |
 | Verify | test-driven-development | Failing test first, then make it pass |
-| Verify | browser-testing-with-devtools | Chrome DevTools MCP for runtime verification |
-| Verify | debugging-and-error-recovery | Reproduce → localize → fix → guard |
+| Verify | browser-testing-with-devtools | Runtime evidence from a real browser: console, network, DOM, traces |
+| Verify | debugging-and-error-recovery | Contain in production, then reproduce → localize → fix → guard |
 | Review | code-review-and-quality | Five-axis review with quality gates |
 | Review | code-simplification | Preserve behavior while reducing unnecessary complexity |
-| Review | security-and-hardening | OWASP prevention, input validation, least privilege |
+| Review | security-and-hardening | Threat model, OWASP prevention, secrets, least privilege (applies while building too) |
 | Review | performance-optimization | Measure first, optimize only what matters |
-| Ship | git-workflow-and-versioning | Atomic commits, clean history |
+| Ship | git-workflow-and-versioning | Atomic commits, clean history, versioned releases |
 | Ship | ci-cd-and-automation | Automated quality gates on every change |
-| Ship | deprecation-and-migration | Remove old systems and migrate users safely |
+| Ship | deprecation-and-migration | Retire old systems, migrate callers, zero-downtime schema changes |
 | Ship | documentation-and-adrs | Document the why, not just the what |
 | Ship | observability-and-instrumentation | Structured logs, RED metrics, traces, symptom-based alerts |
 | Ship | shipping-and-launch | Pre-launch checklist, monitoring, rollback plan |

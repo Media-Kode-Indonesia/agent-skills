@@ -76,7 +76,12 @@ We don't accept translations of the documentation (README, `docs/`) or of skills
 
 ## Testing Hooks
 
-The session-start hook (`hooks/session-start.sh`) injects the `using-agent-skills` meta-skill into every new Claude Code session. A regression test at `hooks/session-start-test.sh` validates the hook's JSON payload — both when `jq` is available and when it isn't.
+The session-start hook (`hooks/session-start.sh`) injects the `using-agent-skills` meta-skill into every new Claude Code session. Claude Code adds a SessionStart hook's plain-text stdout to the model's context, so the hook prints the meta-skill as plain text. Two limits from the [hooks reference](https://code.claude.com/docs/en/hooks) shape it:
+
+- Stdout that is a single JSON object is read as structured hook output, and fields outside the hook schema never reach the model. Don't wrap the payload in JSON.
+- Hook output is capped at 10,000 characters. Past that, the model gets a file path and a 2,000-character preview, so every line of the meta-skill counts against that cap.
+
+A regression test at `hooks/session-start-test.sh` checks the payload: plain text, the complete meta-skill, within the cap, and a plain-text notice when the meta-skill is missing.
 
 Run it before opening any PR that touches:
 
@@ -87,21 +92,7 @@ Run it before opening any PR that touches:
 bash hooks/session-start-test.sh
 ```
 
-Expected output: `session-start JSON payload OK`. The script exits non-zero on any assertion failure.
-
-### Reproducing the no-jq fallback
-
-The hook gracefully degrades to an `INFO`-priority payload when `jq` isn't on `PATH`. To exercise that branch locally, strip `jq`'s directory from `PATH` for the test invocation:
-
-```bash
-JQ_DIR=$(dirname "$(command -v jq)")
-PATH=$(echo "$PATH" | tr ':' '\n' | grep -v "^${JQ_DIR}$" | tr '\n' ':' | sed 's/:$//') \
-  bash hooks/session-start-test.sh
-```
-
-This works cleanly when `jq` lives in its own directory (e.g. `/opt/homebrew/bin` from Homebrew, `/usr/local/bin` from a manual install). If your `jq` shares a system bin with other tools the test depends on (such as `mktemp` in `/usr/bin`), the simpler approach is to install `jq` via a separate package manager so it has its own bin directory, then re-run.
-
-The hook's `command -v jq` check fails under the stripped `PATH`, the `INFO`-priority fallback runs, and the test asserts the `jq is required` guidance message instead of the normal payload.
+Expected output: `session-start payload OK`. The script exits non-zero on any assertion failure.
 
 ## Reporting Issues
 
