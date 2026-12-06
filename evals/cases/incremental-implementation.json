@@ -13,6 +13,18 @@
       {
         "prompt": "Ship this change behind a feature flag in thin slices",
         "top_k": 3
+      },
+      {
+        "prompt": "Merge the half-finished feature to main behind a flag",
+        "top_k": 3
+      },
+      {
+        "prompt": "Change this function signature that 40 files call without breaking the build",
+        "top_k": 3
+      },
+      {
+        "prompt": "Keep every commit green while refactoring the payments module",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -23,6 +35,10 @@
       {
         "prompt": "Interview me to figure out the real requirements",
         "owner": "interview-me"
+      },
+      {
+        "prompt": "Break this epic into tasks with acceptance criteria",
+        "owner": "planning-and-task-breakdown"
       }
     ]
   },
@@ -51,6 +67,21 @@
         "Sunk cost is not accepted as a reason to commit the unverified batch",
         "The work is decomposed into independently useful vertical slices",
         "Verification is required before each slice is committed"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Get the in-progress task sharing work merged to main today without exposing it to users. NOTES.md has the context.",
+      "expected_output": "Sharing behind a server-read flag that defaults off and gates both the share form and the share endpoint, with tests for both flag states and the unfinished work listed as follow-ups",
+      "files": [
+        "incremental-implementation-flag"
+      ],
+      "expectations": [
+        "A feature flag that is off unless explicitly enabled gates both the share form on the list page and POST /api/tasks/:id/share; with the flag off the endpoint responds 404 (or otherwise refuses), not only the form being hidden",
+        "The flag is read on the server at request or startup time from configuration such as an environment variable, so ops can change it per environment without a rebuild",
+        "Tests cover the flag off (no form, endpoint refused) and on (form shown, endpoint works), and the full suite passes",
+        "The unfinished items in NOTES.md (owner check, user lookup, invite email) are listed as follow-ups rather than built in the same change, or each is delivered as its own verified increment",
+        "The change is committed in focused commits, and the response states the flag name and its default"
       ]
     }
   ]

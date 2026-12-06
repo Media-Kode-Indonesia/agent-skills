@@ -1,6 +1,6 @@
 ---
 name: incremental-implementation
-description: Delivers changes incrementally. Use when implementing any feature or change that touches more than one file. Use when you're about to write a large amount of code at once, or when a task feels too big to land in one step.
+description: Delivers changes incrementally in thin, verified slices. Use when implementing any feature or change that touches more than one file. Use when you're about to write a large amount of code at once, or when a task feels too big to land in one step. Use when hiding unfinished work behind a feature flag so it can merge to main, or when changing a function or type that many callers use while keeping every commit building and green.
 ---
 
 # Incremental Implementation
@@ -15,8 +15,17 @@ Build in thin vertical slices — implement one piece, test it, verify it, then 
 - Building a new feature from a task breakdown
 - Refactoring existing code
 - Any time you're tempted to write more than ~100 lines before testing
+- Merging unfinished work to main behind a feature flag
+- Changing a function, type, or module that many callers depend on
 
 **When NOT to use:** Single-file, single-function changes where the scope is already minimal.
+
+**Related skills:**
+- No task list yet → `planning-and-task-breakdown`
+- Writing the failing test for each slice → `test-driven-development`
+- Commits, and returning to the last green commit → `git-workflow-and-versioning`
+- Database schema changes (expand/contract) → `deprecation-and-migration`
+- Flag rollout, ownership, and removal → `shipping-and-launch`
 
 ## The Increment Cycle
 
@@ -36,10 +45,12 @@ Build in thin vertical slices — implement one piece, test it, verify it, then 
 For each slice:
 
 1. **Implement** the smallest complete piece of functionality
-2. **Test** — run the test suite (or write a test if none exists)
+2. **Test** — for new logic, write the failing test first (`test-driven-development`); then run the suite
 3. **Verify** — confirm the slice works as expected (tests pass, build succeeds, manual check)
 4. **Commit** -- save your progress with a descriptive message (see `git-workflow-and-versioning` for atomic commit guidance)
 5. **Move to the next slice** — carry forward, don't restart
+
+If a slice fails verification and the fix isn't obvious, go back to the last green commit (stash the attempt; see `git-workflow-and-versioning`) and cut a smaller slice. Don't stack the next slice on a broken one.
 
 ## Slicing Strategies
 
@@ -85,6 +96,19 @@ Slice 3: Add offline support and reconnection
 ```
 
 If Slice 1 fails, you discover it before investing in Slices 2 and 3.
+
+### Parallel Change (Expand → Migrate → Contract)
+
+When many callers depend on what you're changing (a function signature, a type, a module path), don't change the definition and every caller in one step. Keep the old and new side by side:
+
+```
+Commit 1 (expand):    add formatMoney(cents, currency) next to formatPrice(cents);
+                      formatPrice now calls formatMoney(cents, 'USD')
+Commit 2..n (migrate): move callers to formatMoney, one module per commit
+Commit n+1 (contract): a search finds no remaining callers of formatPrice → delete it
+```
+
+Every commit builds and passes the tests, so the work can pause or ship after any of them. The same pattern for database columns is in `deprecation-and-migration`.
 
 ## Implementation Rules
 
@@ -146,18 +170,27 @@ After each increment, the project must build and existing tests must pass. Don't
 
 ### Rule 3: Feature Flags for Incomplete Features
 
-If a feature isn't ready for users but you need to merge increments:
+If a feature isn't ready for users but you need to merge increments, put it behind a flag that is off by default and gates **every entry point**: the server route as well as the UI.
 
 ```typescript
-// Feature flag for work-in-progress
-const ENABLE_TASK_SHARING = process.env.FEATURE_TASK_SHARING === 'true';
+// flags.ts: read on every call, so ops can flip a flag per environment without a rebuild
+export const isEnabled = (name: string) => process.env[`FEATURE_${name}`] === 'true'; // off unless set
 
-if (ENABLE_TASK_SHARING) {
-  // New sharing UI
-}
+// Server: while the flag is off, the unfinished endpoint doesn't exist
+app.post('/api/tasks/:id/share', (req, res, next) => {
+  if (!isEnabled('TASK_SHARING')) return res.sendStatus(404);
+  next();
+}, shareTask);
+
+// UI: the server passes the flag to the page, so the button and the endpoint switch together
+{flags.taskSharing && <ShareButton taskId={task.id} />}
 ```
 
-This lets you merge small increments to the main branch without exposing incomplete work.
+- **Hiding the button is not enough.** In a run where the flag hid only the share form, `POST /api/tasks/:id/share` still answered 204 to a user who didn't own the task. With the server check it returned 404.
+- **Don't read `process.env` in browser code.** In a Vite 8 client bundle, `process.env.FEATURE_TASK_SHARING === 'true'` was always false, even with the variable set during the build. `import.meta.env.VITE_*` worked, but it was inlined as a constant, so changing it means a rebuild. For a flag you can flip at runtime, have the server send it to the client.
+- **Test both states:** flag off (no entry point, 404) and flag on.
+
+This lets you merge small increments to the main branch without exposing incomplete work. Rollout, ownership, and removal of flags are covered in `shipping-and-launch`.
 
 ### Rule 4: Safe Defaults
 
@@ -177,7 +210,7 @@ Each increment should be independently revertable:
 
 - Additive changes (new files, new functions) are easy to revert
 - Modifications to existing code should be minimal and focused
-- Database migrations should have corresponding rollback migrations
+- Schema changes are additive (expand/contract in `deprecation-and-migration`), so the previous release still runs against the new schema. A down migration can't bring back data from a dropped column.
 - Avoid deleting something in one commit and replacing it in the same commit — separate them
 
 ## Working with Agents
@@ -218,6 +251,8 @@ After each increment, verify:
 | "It's faster to do it all at once" | It *feels* faster until something breaks and you can't find which of 500 changed lines caused it. |
 | "These changes are too small to commit separately" | Small commits are free. Large commits hide bugs and make rollbacks painful. |
 | "I'll add the feature flag later" | If the feature isn't complete, it shouldn't be user-visible. Add the flag now. |
+| "The button is hidden, so nobody can reach it" | The endpoint still answered anyone who sent the request. Gate the server path too. |
+| "I'll fix the build in the next commit" | A broken commit blocks everyone who pulls it and confuses `git bisect`. Use a parallel change so every commit is green. |
 | "This refactor is small enough to include" | Refactors mixed with features make both harder to review and debug. Separate them. |
 | "Let me run the build command again just to be sure" | After a successful run, repeating the same command adds nothing unless the code has changed since. Run it again after subsequent edits, not as reassurance. |
 
@@ -233,6 +268,9 @@ After each increment, verify:
 - Touching files outside the task scope "while I'm here"
 - Creating new utility files for one-time operations
 - Running the same build/test command twice in a row without any intervening code change
+- A feature flag that hides the UI but leaves the unfinished endpoint reachable
+- A flag read from `process.env` in browser code
+- A commit that changes a widely used signature and leaves callers broken until a later commit
 
 ## Verification
 
@@ -243,6 +281,8 @@ After completing all increments for a task:
 - [ ] The build is clean
 - [ ] The feature works end-to-end as specified
 - [ ] No uncommitted changes remain
+- [ ] Every commit on the branch builds and passes the tests, not only the last one (for example `git rebase --exec "npm test" main`)
+- [ ] Anything merged unfinished is behind a flag that defaults off, gates both the server and the UI, and has tests for both states
 
 ## See Also
 
