@@ -55,8 +55,8 @@ Doubt cycle:
 - [ ] Step 1: CLAIM — wrote the claim + why-it-matters
 - [ ] Step 2: EXTRACT — isolated artifact + contract, stripped reasoning
 - [ ] Step 3: DOUBT — invoked fresh-context reviewer with adversarial prompt
-- [ ] Step 4: RECONCILE — classified every finding against the artifact text
-- [ ] Step 5: STOP — met stop condition (trivial findings, 3 cycles, or user override)
+- [ ] Step 4: RECONCILE — classified every finding against the artifact text and wrote each class into the output
+- [ ] Step 5: STOP — met stop condition (trivial findings, 3 cycles, or user override) and named it in the output
 ```
 
 ### Step 1: CLAIM — Surface what stands
@@ -194,6 +194,19 @@ For each finding, classify in this **precedence order** (first matching class wi
 
 A fresh reviewer can be wrong because it lacks context. Don't defer just because it's "fresh."
 
+**Write the classification into the output.** A class you assign only in your reasoning never reaches the user. A "What I changed" list and a "Decisions for you" list are two classes without their names, and the noise and contract-misread findings drop out of the report altogether. List every finding from every cycle with its class and what happened to it. Then name the stop condition that ended the loop:
+
+```markdown
+| Cycle | Finding | Class | Outcome |
+|---|---|---|---|
+| 1 | Two readers can both miss and both load the same key (DEMONSTRATED: interleaving test) | Actionable | Fixed with a per-key load lock; the interleaving test passes |
+| 1 | Memory grows without bound under a key scan | Contract misread | Contract now states keys come from a fixed set of 2,000; re-reviewed in cycle 2 |
+| 2 | A read can be stale for up to one TTL after a write | Trade-off | Accepted: the spec allows 30 s of staleness; flagged for the user |
+| 2 | "Eviction is not thread-safe" | Noise | The map is a ConcurrentHashMap; that fact is now in the contract |
+
+Stopped after cycle 2: it raised no new actionable finding.
+```
+
 ### Step 5: STOP — Bounded loop, not recursion
 
 Stop when:
@@ -217,6 +230,7 @@ If 3 cycles is "obviously insufficient" because the artifact is large: the artif
 | "If I doubt every step I'll never ship" | The skill applies to non-trivial decisions, not every keystroke. Re-read "When NOT to Use." |
 | "Two opinions are always better than one" | Not when the second has less context and produces noise. Reconcile, don't defer. |
 | "The tests pass, so the claim holds" | Tests check the cases the author thought of. The idempotency test above sent the duplicate after the first delivery finished; the failure needed overlapping deliveries. |
+| "The user only needs the fixes and the open decisions" | Without class names the user can't tell a trade-off you accepted from a finding you dismissed as noise, and can't check your reason for either. A noise call nobody sees is never challenged. |
 | "The reviewer disagreed so I was wrong" | The reviewer lacks your context — disagreement is information, not verdict. Re-read the artifact, classify, then decide. |
 | "Cross-model is always better" | Cross-model catches blind spots a single model shares with itself, but it adds cost and tool fragility. Offer it every interactive doubt cycle — the user decides whether the artifact warrants it. The agent's job is to surface the choice, not to gate it. |
 | "User said yes once, so I can keep invoking the CLI" | Each invocation is its own authorization. The artifact, the prompt, and the flags change between calls — re-confirm the exact command with the user before every run. |
@@ -234,6 +248,7 @@ If 3 cycles is "obviously insufficient" because the artifact is large: the artif
 - Hardcoding an external CLI invocation without confirming with the user that the tool exists, is configured, and accepts that exact syntax
 - **Silently skipping cross-model in an interactive doubt cycle.** Even when not recommending it, the offer must be visible. Skipping is fine; silent skipping is not.
 - Ending your turn on the cross-model question while a demonstrated finding is still unfixed and the rest are unclassified
+- A report that sorts findings into "fixed" and "for you" lists with no class named, or drops the findings it judged noise
 - Falling back silently when an external CLI errors or is missing — surface the failure and let the user redirect
 - Stripping the contract from the reviewer's input
 - Passing the CLAIM to the reviewer (biases toward agreement)
@@ -257,7 +272,8 @@ After applying doubt-driven development:
 - [ ] The reviewer received ARTIFACT + CONTRACT — NOT the CLAIM, NOT your reasoning, and no file that states them
 - [ ] The reviewer's prompt was adversarial ("find issues"), not validating ("is it good")
 - [ ] Findings were classified against the artifact text (not rubber-stamped) using the precedence: contract misread / actionable / trade-off / noise
-- [ ] A stop condition was met (trivial findings, 3 cycles, or user override)
+- [ ] Every finding from every cycle appears in the output with its class and outcome, noise included
+- [ ] A stop condition was met (trivial findings, 3 cycles, or user override), and the output names it
 - [ ] In interactive mode, cross-model was **explicitly offered** to the user (regardless of artifact stakes): before RECONCILE in a back-and-forth, or at the top of the report when the request asked for a finished result. Either way, the response was acknowledged in the output
 - [ ] Actionable findings were fixed and tested within the loop, not left waiting on the cross-model answer
 - [ ] In non-interactive mode, cross-model was skipped and the skip was announced
