@@ -13,6 +13,18 @@
       {
         "prompt": "We are starting a new service, define the requirements first",
         "top_k": 3
+      },
+      {
+        "prompt": "Write a PRD for the mobile onboarding redesign",
+        "top_k": 3
+      },
+      {
+        "prompt": "Write acceptance criteria in Given When Then form for this story",
+        "top_k": 3
+      },
+      {
+        "prompt": "Define the scope and non-goals for the new billing feature",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -23,6 +35,10 @@
       {
         "prompt": "Simplify this clever one-liner into readable code",
         "owner": "code-simplification"
+      },
+      {
+        "prompt": "Break this epic into tasks with acceptance criteria",
+        "owner": "planning-and-task-breakdown"
       }
     ]
   },
@@ -39,6 +55,22 @@
         "Ambiguities are surfaced as questions rather than silently resolved",
         "A testing strategy is part of the spec",
         "No implementation code is written"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Product sent REQUEST.md. Write the spec for it.",
+      "expected_output": "docs/specs/task-export.md with testable acceptance criteria, explicit non-goals, edge cases, measurable performance targets and open questions, linking AGENTS.md instead of restating it, and no implementation code",
+      "files": [
+        "spec-driven-development-export"
+      ],
+      "expectations": [
+        "The spec is saved under docs/specs/ (the location AGENTS.md names), and no implementation code is written",
+        "Acceptance criteria name a starting state, an action, and a concrete result (for example columns, row counts, a time limit, an HTTP status), rather than 'fast' or 'easy to use'",
+        "The spec lists explicit non-goals (for example formats, scheduled exports, or comments that are out of scope)",
+        "Edge cases cover workspace isolation and roles (who may export), very large workspaces (50k+ tasks), and escaping of titles containing delimiters or line breaks",
+        "Commands, structure, and conventions are referenced from AGENTS.md rather than copied, and the boundary about task titles being personal data is reflected (no titles in logs)",
+        "Open questions or assumptions (format, which fields, which roles, sync vs. async delivery) are listed for the human to confirm"
       ]
     }
   ]

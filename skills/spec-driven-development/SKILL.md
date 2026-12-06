@@ -1,6 +1,6 @@
 ---
 name: spec-driven-development
-description: Creates specs before coding. Use when starting a new project, feature, or significant change and no specification exists yet. Use when requirements are unclear, ambiguous, or only exist as a vague idea.
+description: Creates specs before coding. Use when starting a new project, feature, or significant change and no specification exists yet. Use when requirements are unclear, ambiguous, or only exist as a vague idea. Use when writing a PRD or SPEC.md, defining scope and non-goals, or turning a feature request or user story into testable acceptance criteria (given, when, then).
 ---
 
 # Spec-Driven Development
@@ -18,6 +18,13 @@ Write a structured specification before writing any code. The spec is the shared
 - The task would take more than 30 minutes to implement
 
 **When NOT to use:** Single-line fixes, typo corrections, or changes where requirements are unambiguous and self-contained.
+
+**Related skills:**
+- The idea itself is still vague → `idea-refine`
+- You can't tell what the user actually wants → `interview-me` (one question at a time), then come back
+- Turning the approved spec into tasks → `planning-and-task-breakdown`
+- Recording an architectural decision made in the spec → `documentation-and-adrs`
+- Project-wide commands, structure, and boundaries for agents → `context-engineering` (rules files)
 
 ## The Gated Workflow
 
@@ -48,70 +55,78 @@ ASSUMPTIONS I'M MAKING:
 
 Don't silently fill in ambiguous requirements. The spec's entire purpose is to surface misunderstandings *before* code gets written — assumptions are the most dangerous form of misunderstanding.
 
-**Write a spec document covering these six core areas:**
+**Write the spec in two layers.**
 
-1. **Objective** — What are we building and why? Who is the user? What does success look like?
+The **feature layer** is the spec proper. Every spec has it:
 
-2. **Commands** — Full executable commands with flags, not just tool names.
-   ```
-   Build: npm run build
-   Test: npm test -- --coverage
-   Lint: npm run lint --fix
-   Dev: npm run dev
-   ```
+1. **Objective:** the problem, who has it, why now, and what success looks like for them.
+2. **Scope and non-goals:** what this change includes and, just as explicitly, what it doesn't. Non-goals stop the agent (and reviewers) from building the obvious next thing.
+3. **Behavior and acceptance criteria:** each one specific enough to become a test (see below).
+4. **Edge cases and errors:** empty, huge, and malformed input; permissions and other tenants' data; partial failure; retries.
+5. **Non-functional requirements:** measurable performance targets, security and privacy rules, accessibility, data retention.
+6. **Open questions and assumptions:** what the human must decide before or during implementation.
 
-3. **Project Structure** — Where source code lives, where tests go, where docs belong.
-   ```
-   src/           → Application source code
-   src/components → React components
-   src/lib        → Shared utilities
-   tests/         → Unit and integration tests
-   e2e/           → End-to-end tests
-   docs/          → Documentation
-   ```
+The **project layer** describes how to work in the codebase: tech stack, commands, project structure, code style, testing strategy, and boundaries. These are the areas GitHub found in the most effective agent instruction files (`AGENTS.md`). In an existing repository they belong in the rules file (`context-engineering`), so link to it rather than copying. Write them into the spec only for a new project, or when the rules file lacks them; then also add them to the rules file.
 
-4. **Code Style** — One real code snippet showing your style beats three paragraphs describing it. Include naming conventions, formatting rules, and examples of good output.
-
-5. **Testing Strategy** — What framework, where tests live, coverage expectations, which test levels for which concerns.
-
-6. **Boundaries** — Three-tier system:
-   - **Always do:** Run tests before commits, follow naming conventions, validate inputs
-   - **Ask first:** Database schema changes, adding dependencies, changing CI config
-   - **Never do:** Commit secrets, edit vendor directories, remove failing tests without approval
+- **Commands:** full executable commands with flags. Arguments for an npm script go after `--`: `npm run lint --fix` passed nothing to the linter (npm consumed the flag), while `npm run lint -- --fix` passed `--fix`.
+  ```
+  Build: npm run build
+  Test: npm test -- --coverage
+  Lint: npm run lint -- --fix
+  Dev: npm run dev
+  ```
+- **Project structure:** where source code, tests, and docs live.
+- **Code style:** one real snippet beats three paragraphs describing it.
+- **Testing strategy:** framework, test locations, which test levels for which concerns.
+- **Boundaries:**
+  - **Always do:** run tests before commits, follow naming conventions, validate inputs
+  - **Ask first:** database schema changes, adding dependencies, changing CI config
+  - **Never do:** commit secrets, edit vendor directories, remove failing tests without approval
 
 **Spec template:**
 
 ```markdown
-# Spec: [Project/Feature Name]
+# Spec: [Feature Name]
 
 ## Objective
-[What we're building and why. User stories or acceptance criteria.]
+[The problem, who has it, why now, what success looks like]
 
-## Tech Stack
-[Framework, language, key dependencies with versions]
+## Scope
+[What this change includes]
 
-## Commands
-[Build, test, lint, dev — full commands]
+## Non-Goals
+[What it explicitly does not include, even if it seems like the obvious next step]
 
-## Project Structure
-[Directory layout with descriptions]
+## Acceptance Criteria
+- [ ] Given [state], when [action], then [observable result with concrete values]
 
-## Code Style
-[Example snippet + key conventions]
+## Edge Cases and Errors
+[Empty, huge, malformed input; permissions; partial failure]
 
-## Testing Strategy
-[Framework, test locations, coverage requirements, test levels]
+## Non-Functional Requirements
+[Performance targets with how they're measured; security, privacy, accessibility]
 
-## Boundaries
-- Always: [...]
-- Ask first: [...]
-- Never: [...]
-
-## Success Criteria
-[How we'll know this is done — specific, testable conditions]
+## Project Conventions
+[Link to AGENTS.md / CLAUDE.md. Spell out tech stack, commands, structure, style,
+testing, and boundaries here only for a new project or where the rules file lacks them.]
 
 ## Open Questions
-[Anything unresolved that needs human input]
+[Decisions the human must make; assumptions to confirm]
+```
+
+**Write acceptance criteria that can fail.** "Fast", "easy to use", and "robust" can't be tested. A criterion names the starting state, the action, and an observable result with concrete values, so each one maps to a test:
+
+```
+VAGUE: "Users can export their tasks, and it should be fast"
+
+TESTABLE:
+- Given a workspace with 10,000 tasks, when an owner exports, a CSV with one row per task
+  and the columns id,title,status,due_date is returned within 10 seconds
+- Given a member who is not an owner, the Export button is hidden and the export
+  endpoint returns 403
+- Given a title containing a comma, a double quote, or a line break, the cell is quoted
+  as RFC 4180 requires, and the file opens in a spreadsheet with the title intact
+- Non-goals: scheduled exports, Excel format, exporting comments
 ```
 
 **Reframe instructions as success criteria.** When receiving vague requirements, translate them into concrete conditions:
@@ -120,9 +135,9 @@ Don't silently fill in ambiguous requirements. The spec's entire purpose is to s
 REQUIREMENT: "Make the dashboard faster"
 
 REFRAMED SUCCESS CRITERIA:
-- Dashboard LCP < 2.5s on 4G connection
-- Initial data load completes in < 500ms
-- No layout shift during load (CLS < 0.1)
+- LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1 at the 75th percentile of real-user page loads
+  (Google's "good" Core Web Vitals thresholds)
+- The dashboard's data API responds in < 500 ms at p95
 → Are these the right targets?
 ```
 
@@ -174,7 +189,8 @@ The spec is a living document, not a one-time artifact:
 
 - **Update when decisions change** — If you discover the data model needs to change, update the spec first, then implement.
 - **Update when scope changes** — Features added or cut should be reflected in the spec.
-- **Commit the spec** — The spec belongs in version control alongside the code.
+- **Commit the spec** — The spec belongs in version control alongside the code: `SPEC.md` at the root for a new project (the `/spec` convention), or wherever the repository already keeps specs.
+- **Change it in the same PR as the behavior** — A spec that describes last month's behavior misleads the next agent, which reads it as the truth.
 - **Reference the spec in PRs** — Link back to the spec section that each PR implements.
 
 ## Common Rationalizations
@@ -184,7 +200,9 @@ The spec is a living document, not a one-time artifact:
 | "This is simple, I don't need a spec" | Simple tasks don't need *long* specs, but they still need acceptance criteria. A two-line spec is fine. |
 | "I'll write the spec after I code it" | That's documentation, not specification. The spec's value is in forcing clarity *before* code. |
 | "The spec will slow us down" | A 15-minute spec prevents hours of rework. Waterfall in 15 minutes beats debugging in 15 hours. |
-| "Requirements will change anyway" | That's why the spec is a living document. An outdated spec is still better than no spec. |
+| "Requirements will change anyway" | That's why the spec is a living document. Update it in the same PR that changes the behavior; a stale spec misleads every agent that reads it. |
+| "The acceptance criteria are obvious" | "Fast" and "easy to use" can't fail a test. Write the state, action, and concrete result. |
+| "Let me put the commands and code style in the spec too" | In an existing repo they already live in the rules file. Copies drift; link instead. |
 | "The user knows what they want" | Even clear requests have implicit assumptions. The spec surfaces those assumptions. |
 
 ## Red Flags
@@ -194,13 +212,16 @@ The spec is a living document, not a one-time artifact:
 - Implementing features not mentioned in any spec or task list
 - Making architectural decisions without documenting them
 - Skipping the spec because "it's obvious what to build"
+- A spec with no non-goals
+- Acceptance criteria no test could fail ("fast", "intuitive", "works well")
+- A feature spec that copies the project's rules file instead of linking it
 
 ## Verification
 
 Before proceeding to implementation, confirm:
 
-- [ ] The spec covers all six core areas
+- [ ] The feature layer is complete: objective, scope and non-goals, acceptance criteria, edge cases, non-functional requirements, open questions
+- [ ] Every acceptance criterion names a state, an action, and a concrete result, so it maps to a test
+- [ ] The project layer (commands, structure, style, testing, boundaries) is linked from the rules file, or written out for a new project
 - [ ] The human has reviewed and approved the spec
-- [ ] Success criteria are specific and testable
-- [ ] Boundaries (Always/Ask First/Never) are defined
 - [ ] The spec is saved to a file in the repository
