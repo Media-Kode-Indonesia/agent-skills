@@ -1,0 +1,8 @@
+{
+  "name": "tasks-service",
+  "private": true,
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  }
+}

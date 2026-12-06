@@ -215,7 +215,7 @@ The commands above are entry points. The pack includes 24 skills total — 23 li
 
 | Skill | What It Does | Use When |
 |-------|-------------|----------|
-| [planning-and-task-breakdown](skills/planning-and-task-breakdown/SKILL.md) | Decompose specs into small, verifiable tasks with acceptance criteria and dependency ordering | You have a spec and need implementable units |
+| [planning-and-task-breakdown](skills/planning-and-task-breakdown/SKILL.md) | Decompose specs into small, verifiable tasks with acceptance criteria, traced to the spec, ordered by dependency and risk, with spikes for unknowns and test filters that really select the task's tests | You have a spec and need implementable units |
 
 ### Build - Write the code
 

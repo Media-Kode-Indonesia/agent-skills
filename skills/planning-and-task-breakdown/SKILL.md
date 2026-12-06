@@ -1,6 +1,6 @@
 ---
 name: planning-and-task-breakdown
-description: Breaks work into ordered tasks. Use when you have a spec or clear requirements and need to break work into implementable tasks. Use when a task feels too large to start, when you need to estimate scope, or when parallel work is possible.
+description: Breaks work into ordered tasks with acceptance criteria. Use when you have a spec or clear requirements and need to break work into implementable tasks. Use when a task feels too large to start, when you need to estimate scope, when an unknown needs a spike first, or when parallel work is possible.
 ---
 
 # Planning and Task Breakdown
@@ -18,6 +18,11 @@ Decompose work into small, verifiable tasks with explicit acceptance criteria. G
 - The implementation order isn't obvious
 
 **When NOT to use:** Single-file changes with obvious scope, or when the spec already contains well-defined tasks.
+
+**Related skills:**
+- No spec or clear requirements yet → `spec-driven-development`
+- Executing the tasks one at a time → `incremental-implementation` (or `/build`)
+- Running tasks in parallel agents → worktrees in `git-workflow-and-versioning`
 
 ## The Planning Process
 
@@ -52,7 +57,7 @@ Database schema
     └── Seed data / migrations
 ```
 
-Implementation order follows the dependency graph bottom-up: build foundations first.
+Use the graph to order work, not to schedule whole layers. Within a slice, build bottom-up: the schema change before the endpoint that reads it, the endpoint before the UI that calls it. Across slices, don't build every layer first; that is the horizontal slicing Step 3 warns against. Order slices by dependency, then risk, then value.
 
 ### Step 3: Slice Vertically
 
@@ -89,8 +94,10 @@ Each task follows this structure:
 - [ ] [Specific, testable condition]
 - [ ] [Specific, testable condition]
 
+**Covers:** [Spec acceptance criteria this task satisfies, e.g. AC1, AC3]
+
 **Verification:**
-- [ ] Tests pass: `npm test -- --grep "feature-name"`
+- [ ] Tests pass: [the project's test command, filtered to this task's tests]
 - [ ] Build succeeds: `npm run build`
 - [ ] Manual check: [description of what to verify]
 
@@ -100,8 +107,10 @@ Each task follows this structure:
 - `src/path/to/file.ts`
 - `tests/path/to/test.ts`
 
-**Estimated scope:** [Small: 1-2 files | Medium: 3-5 files | Large: 5+ files]
+**Estimated scope:** [XS | S | M | L, from the sizing table below]
 ```
+
+**Write the filter for the project's test runner.** `npm test -- --grep export` works with Mocha, but node's test runner rejected `--grep` (exit 9), and Jest and Vitest rejected it as an unknown option (exit 1). Use `--test-name-pattern=export` for `node --test`, `-t export` for Jest or Vitest, and `--grep export` for Mocha. A filter that matches nothing still passes: Jest, Vitest, and Mocha exited 0 with no tests run, and `node --test` reported `tests 1, pass 1` for a file in which no test ran. The verification step must say how to confirm the task's tests actually ran, such as checking that their names appear in the output.
 
 ### Step 5: Order and Checkpoint
 
@@ -111,6 +120,8 @@ Arrange tasks so that:
 2. Each task leaves the system in a working state
 3. Verification checkpoints occur after every 2-3 tasks
 4. High-risk tasks are early (fail fast)
+
+**Spike the unknowns first.** When an open question blocks how a task can be built ("can our queue handle a 50,000-row export?"), add a time-boxed spike task ahead of the tasks that depend on it. Its acceptance criterion is a written answer or decision, not production code. Throw the spike's code away or rebuild it properly in the tasks that follow.
 
 Add explicit checkpoints:
 
@@ -199,6 +210,13 @@ When multiple agents or sessions are available:
 - **Safe to parallelize:** Independent feature slices, tests for already-implemented features, documentation
 - **Must be sequential:** Database migrations, shared state changes, dependency chains
 - **Needs coordination:** Features that share an API contract (define the contract first, then parallelize)
+- **Never in parallel:** Two tasks whose "Files likely touched" overlap. They will conflict. Run them in sequence, or split the shared change into its own earlier task.
+
+## Keeping the Plan Current
+
+- Check off tasks in `tasks/todo.md` as they are completed and verified.
+- When a task shows the plan is wrong (a dependency was missed, a spike answered "no"), stop. Update `tasks/plan.md`, reorder or add tasks, and tell the human what changed before continuing. Don't silently drift from the approved plan.
+- When the change alters what the spec promised, update the spec too (`spec-driven-development`).
 
 ## Common Rationalizations
 
@@ -208,6 +226,8 @@ When multiple agents or sessions are available:
 | "The tasks are obvious" | Write them down anyway. Explicit tasks surface hidden dependencies and forgotten edge cases. |
 | "Planning is overhead" | Planning is the task. Implementation without a plan is just typing. |
 | "I can hold it all in my head" | Context windows are finite. Written plans survive session boundaries and compaction. |
+| "We'll figure out the unknown when we get there" | Then every task built before it may need redoing. Spike it first. |
+| "The filtered test run passed" | A filter that matches nothing passes too. Check that the task's tests appear in the output. |
 
 ## Red Flags
 
@@ -217,13 +237,19 @@ When multiple agents or sessions are available:
 - All tasks are XL-sized
 - No checkpoints between tasks
 - Dependency order isn't considered
+- A spec acceptance criterion that no task covers, or a task that no criterion needs
+- An open question left for "later" that decides how earlier tasks are built
+- A verification command copied from another project (`--grep` in a `node --test` or Jest repo)
+- Two parallel tasks that touch the same file
 
 ## Verification
 
 Before starting implementation, confirm:
 
 - [ ] Every task has acceptance criteria
-- [ ] Every task has a verification step
+- [ ] Every acceptance criterion in the spec is covered by at least one task
+- [ ] Every task has a verification step, written for this project's test runner
+- [ ] Unknowns that affect the design have a spike task scheduled before the tasks that depend on them
 - [ ] Task dependencies are identified and ordered correctly
 - [ ] No task touches more than ~5 files
 - [ ] Checkpoints exist between major phases
