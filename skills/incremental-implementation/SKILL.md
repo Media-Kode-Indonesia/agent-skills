@@ -42,6 +42,8 @@ Build in thin vertical slices — implement one piece, test it, verify it, then 
 └──────────────────────────────────────┘
 ```
 
+**Start from a known baseline.** Before the first slice, run the test suite and the build once. If something already fails, write it down (in the task list or plan) before changing anything. You don't own a pre-existing failure, but you must not hide it, or later mistake it for one your slice caused.
+
 For each slice:
 
 1. **Implement** the smallest complete piece of functionality
@@ -229,6 +231,8 @@ nothing is broken."
 
 Be explicit about what's in scope and what's NOT in scope for each increment.
 
+When a subagent implements a slice, its report is a claim, not a result: read its diff and rerun the tests before the slice counts as done. Keep the plan and progress in files (`tasks/todo.md`, commits) rather than only in the conversation; a long session gets compacted, and whoever resumes should continue from the file and `git log`, not from memory. For a multi-task run, `/build auto` ends with a fresh-context review of the whole branch.
+
 ## Increment Checklist
 
 After each increment, verify:
@@ -276,6 +280,7 @@ After each increment, verify:
 
 After completing all increments for a task:
 
+- [ ] The suite and build were run before the first change, and any failure that predates the work is recorded
 - [ ] Each increment was individually tested and committed
 - [ ] The full test suite passes
 - [ ] The build is clean
