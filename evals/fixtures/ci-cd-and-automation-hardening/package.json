@@ -1,0 +1,8 @@
+{
+  "name": "greeter",
+  "private": true,
+  "scripts": {
+    "lint": "node --check src/greet.js",
+    "test": "node --test"
+  }
+}
