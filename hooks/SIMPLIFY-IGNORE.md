@@ -78,6 +78,25 @@ echo '{}' | bash hooks/simplify-ignore.sh
 
 Backups are stored in `.claude/.simplify-ignore-cache/` within your project directory.
 
+## Checking for damage from Bash 5.2+
+
+Copies of `hooks/simplify-ignore.sh` without the `shopt -u patsub_replacement` line damaged protected blocks when Bash 5.2 or later ran them: Ubuntu 24.04, Debian 12, or Homebrew bash on macOS (`bash --version` tells you). After an Edit or Write, every `&` in a block turned into placeholder text and every backslash was dropped, and Stop wrote that over the real file. macOS's own `/bin/bash` 3.2 was not affected.
+
+Update the hook first, then scan each project where it ran:
+
+```bash
+python3 hooks/simplify-ignore-scan.py ~/code/project-a ~/code/project-b
+```
+
+The scanner only reads; it needs Python 3.7+ and git. Per file it reports:
+
+- **CORRUPT**: `BLOCK_<hash>` text or a nested `simplify-ignore-start` in the file. This is the `&` damage, or a session that never ran Stop.
+- **SUSPECT**: a commit, or an uncommitted change, that dropped only backslashes or `&` from a block. Lost backslashes leave no other trace, so they can only be found in git history. In a folder that isn't a git repository, they can't be found at all.
+- **WARN**: unbalanced markers, backups left in `.claude/.simplify-ignore-cache/`, `.recovered` files.
+- **INFO**: where the hook is configured, and blocks edited in history (check each edit was intended).
+
+Every history finding names the commit and the command that prints the file before it, for example `git show 9a8ecf3e7b^:src/app.js`; copy the block back from there. The exit status is 1 when anything is CORRUPT or SUSPECT. History is checked up to `--max-commits` commits per file (default 200), and not across renames.
+
 ## Known limitations
 
 - **Single-line blocks hide the entire line.** If `simplify-ignore-start` and `simplify-ignore-end` appear on the same line as other code, the whole line is hidden from the model, not just the annotated portion. Use dedicated lines for annotations.
