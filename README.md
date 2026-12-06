@@ -221,7 +221,7 @@ The commands above are entry points. The pack includes 24 skills total — 23 li
 
 | Skill | What It Does | Use When |
 |-------|-------------|----------|
-| [incremental-implementation](skills/incremental-implementation/SKILL.md) | Thin vertical slices - implement, test, verify, commit. Feature flags, safe defaults, rollback-friendly changes | Any change touching more than one file |
+| [incremental-implementation](skills/incremental-implementation/SKILL.md) | Thin vertical slices - implement, test, verify, commit. Parallel change (expand, migrate, contract) so every commit stays green; feature flags that gate both the UI and the server route | Any change touching more than one file, or merging unfinished work |
 | [test-driven-development](skills/test-driven-development/SKILL.md) | Red-Green-Refactor with assertion-level RED, Prove-It for bugs, characterization tests, test pyramid and sizes, deterministic time/money, data and SQL tests | Implementing logic, fixing bugs, changing behavior, or testing data transformations |
 | [context-engineering](skills/context-engineering/SKILL.md) | Feed agents the right information at the right time - rules files, context packing, MCP integrations | Starting a session, switching tasks, or when output quality drops |
 | [source-driven-development](skills/source-driven-development/SKILL.md) | Ground every framework decision in official documentation - verify, cite sources, flag what's unverified | You want authoritative, source-cited code for any framework or library |
