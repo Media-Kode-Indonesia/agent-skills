@@ -94,6 +94,16 @@ bash hooks/session-start-test.sh
 
 Expected output: `session-start payload OK`. The script exits non-zero on any assertion failure.
 
+The simplify-ignore hook (`hooks/simplify-ignore.sh`, see [hooks/SIMPLIFY-IGNORE.md](hooks/SIMPLIFY-IGNORE.md)) hides blocks marked `simplify-ignore-start` / `simplify-ignore-end` from `/code-simplify`. A regression test at `hooks/simplify-ignore-test.sh` covers block filtering and the warning on malformed hook input. It needs `jq`, `perl`, and `shasum` or `sha1sum`. Run it from the repo root before opening any PR that touches `hooks/simplify-ignore.sh`:
+
+```bash
+bash hooks/simplify-ignore-test.sh
+```
+
+Expected last line: `Results: <n> passed, 0 failed`. The script exits non-zero on any failure.
+
+CI runs both tests in the `validate-skills` job of `.github/workflows/test-plugin-install.yml` (steps "Test session-start hook payload" and "Test simplify-ignore hook"), so a PR that breaks either hook fails the check.
+
 ## Reporting Issues
 
 Open an issue if you find:
