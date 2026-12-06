@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
-const { materializeWorkspace, parseGraderReply, compactTrace } = require('./run-evals');
+const { materializeWorkspace, parseGraderReply, compactTrace, combineGradings } = require('./run-evals');
 
 const RUNNER = path.join(__dirname, 'run-evals.js');
 
@@ -76,13 +76,14 @@ const GRADING = {
 const TRACE_DONE = '{"type":"result","result":"done"}\n';
 
 // A stand-in `claude` on PATH. Executor calls (--verbose) and grader calls
-// are each logged with their stdin and answered in turn from their own list;
+// are each numbered in the order they start and answered from their own list;
 // the last answer repeats. An answer is stdout text, or { out, code } to exit
-// non-zero.
-function fakeClaude(root, graderReplies, executorReplies = [TRACE_DONE]) {
+// non-zero. Graders run in parallel, so call numbers are claimed atomically,
+// and each call records its args, stdin, and start and end times.
+function fakeClaude(root, graderReplies, executorReplies = [TRACE_DONE], { graderDelayMs = 0 } = {}) {
   const bin = path.join(root, 'bin');
   fs.mkdirSync(bin, { recursive: true });
-  writeJson(path.join(bin, 'replies.json'), { grader: graderReplies, executor: executorReplies });
+  writeJson(path.join(bin, 'replies.json'), { grader: graderReplies, executor: executorReplies, graderDelayMs });
   const script = path.join(bin, 'claude');
   fs.writeFileSync(script, `#!/usr/bin/env node
 const fs = require('fs');
@@ -90,25 +91,36 @@ const path = require('path');
 const input = fs.readFileSync(0, 'utf8');
 const args = process.argv.slice(2);
 const role = args.includes('--verbose') ? 'executor' : 'grader';
-const log = path.join(__dirname, role + '-calls.json');
-const calls = fs.existsSync(log) ? JSON.parse(fs.readFileSync(log, 'utf8')) : [];
-calls.push({ args, input });
-fs.writeFileSync(log, JSON.stringify(calls));
-const replies = JSON.parse(fs.readFileSync(path.join(__dirname, 'replies.json'), 'utf8'))[role];
-const reply = replies[Math.min(calls.length, replies.length) - 1];
+let n = 1;
+for (;; n++) {
+  try {
+    fs.writeFileSync(path.join(__dirname, role + '-call-' + n + '.json'), '', { flag: 'wx' });
+    break;
+  } catch (err) {
+    if (err.code !== 'EEXIST') throw err;
+  }
+}
+const start = Date.now();
+const config = JSON.parse(fs.readFileSync(path.join(__dirname, 'replies.json'), 'utf8'));
+if (role === 'grader' && config.graderDelayMs) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, config.graderDelayMs);
+const replies = config[role];
+const reply = replies[Math.min(n, replies.length) - 1];
 const { out, code } = typeof reply === 'string' ? { out: reply, code: 0 } : reply;
+fs.writeFileSync(path.join(__dirname, role + '-call-' + n + '.json'), JSON.stringify({ args, input, start, end: Date.now() }));
 process.stdout.write(out);
 process.exitCode = code;
 `);
   fs.chmodSync(script, 0o755);
-  const calls = (role) => {
-    const log = path.join(bin, `${role}-calls.json`);
-    return fs.existsSync(log) ? JSON.parse(fs.readFileSync(log, 'utf8')) : [];
-  };
+  const calls = (role) => fs.readdirSync(bin)
+    .map((f) => f.match(new RegExp(`^${role}-call-(\\d+)\\.json$`)))
+    .filter(Boolean)
+    .sort((a, b) => a[1] - b[1])
+    .map((m) => JSON.parse(fs.readFileSync(path.join(bin, m[0]), 'utf8')));
   return {
     env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` },
     graderCalls: () => calls('grader').map((c) => c.args),
     graderInputs: () => calls('grader').map((c) => c.input),
+    graderTimes: () => calls('grader').map((c) => ({ start: c.start, end: c.end })),
   };
 }
 
@@ -122,6 +134,16 @@ function behavioralSandbox(evalCount = 1) {
 }
 
 const envelope = (fields) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, ...fields });
+
+const EXPECTATION = 'The attached project is inspected before reporting a result';
+// A grader reply with one verdict on the sandbox's single expectation.
+const verdict = (passed, evidence = passed ? 'Read context.txt' : 'Never opened context.txt') => envelope({
+  structured_output: {
+    expectations: [{ text: EXPECTATION, passed, evidence }],
+    summary: { passed: passed ? 1 : 0, failed: passed ? 0 : 1, total: 1, pass_rate: passed ? 1 : 0 },
+  },
+});
+const readGrading = (root, id = 1) => JSON.parse(fs.readFileSync(path.join(root, 'evals', 'results', `alpha-skill.eval-${id}.grading.json`), 'utf8'));
 
 test('fails when a skill has no eval case file', () => {
   const root = makeSandbox();
@@ -303,7 +325,13 @@ test('rejects grader replies without a valid structured grading', () => {
   assert.equal(parseGraderReply('{"expectations":[] Correction: {"oops"'), null);
 });
 
-test('grades through --json-schema and keeps the execution trace', () => {
+test('rejects a grading with a different number of verdicts than expectations', () => {
+  const reply = envelope({ structured_output: GRADING });
+  assert.deepEqual(parseGraderReply(reply, 1), GRADING);
+  assert.equal(parseGraderReply(reply, 2), null);
+});
+
+test('grades through --json-schema with three graders and keeps the execution trace', () => {
   const root = behavioralSandbox();
   const claude = fakeClaude(root, [envelope({ structured_output: GRADING })]);
 
@@ -311,11 +339,18 @@ test('grades through --json-schema and keeps the execution trace', () => {
 
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const calls = claude.graderCalls();
-  assert.equal(calls.length, 1);
-  assert.deepEqual(calls[0].slice(0, 4), ['-p', '--output-format', 'json', '--json-schema']);
-  assert.deepEqual(JSON.parse(calls[0][4]).required, ['expectations', 'summary']);
+  assert.equal(calls.length, 3);
+  for (const call of calls) {
+    assert.deepEqual(call.slice(0, 4), ['-p', '--output-format', 'json', '--json-schema']);
+    assert.deepEqual(JSON.parse(call[4]).required, ['expectations', 'summary']);
+  }
+  const grading = readGrading(root);
+  assert.deepEqual(grading.expectations, [
+    { text: EXPECTATION, passed: true, evidence: 'Read context.txt', votes: [true, true, true] },
+  ]);
+  assert.deepEqual(grading.summary, { passed: 1, failed: 0, total: 1, pass_rate: 1 });
+  assert.deepEqual(grading.gradings, [GRADING, GRADING, GRADING]);
   const results = path.join(root, 'evals', 'results');
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(results, 'alpha-skill.eval-1.grading.json'), 'utf8')), GRADING);
   assert.match(fs.readFileSync(path.join(results, 'alpha-skill.eval-1.trace.jsonl'), 'utf8'), /"result":"done"/);
 });
 
@@ -325,11 +360,12 @@ test('regrades once, then fails and drops the previous grading', () => {
   writeJson(path.join(results, 'alpha-skill.eval-1.grading.json'), GRADING);
   const claude = fakeClaude(root, [envelope({ is_error: true, result: 'API Error: overloaded' })]);
 
-  const result = run(root, ['--behavioral', 'alpha-skill'], claude.env);
+  const result = run(root, ['--behavioral', 'alpha-skill', '--graders', '1'], claude.env);
 
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.equal(claude.graderCalls().length, 2);
-  assert.match(result.stdout, /no valid grading 2 times/);
+  assert.match(result.stdout, /grader 1\/1 returned no valid grading in 2 tries \(API Error: overloaded\)/);
+  assert.match(result.stdout, /only 0 of 1 graders returned a valid grading, 1 needed/);
   assert.equal(fs.existsSync(path.join(results, 'alpha-skill.eval-1.grading.json')), false);
   assert.match(fs.readFileSync(path.join(results, 'alpha-skill.eval-1.grading.raw.txt'), 'utf8'), /overloaded/);
 });
@@ -341,7 +377,7 @@ test('passes when the regrade returns a valid grading', () => {
     envelope({ structured_output: GRADING }),
   ]);
 
-  const result = run(root, ['--behavioral', 'alpha-skill'], claude.env);
+  const result = run(root, ['--behavioral', 'alpha-skill', '--graders', '1'], claude.env);
 
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(claude.graderCalls().length, 2);
@@ -410,10 +446,10 @@ test('fails an eval whose grader exits non-zero, and grades the next', () => {
   const tooLong = { out: envelope({ is_error: true, result: 'Prompt is too long' }), code: 1 };
   const claude = fakeClaude(root, [tooLong, tooLong, envelope({ structured_output: GRADING })]);
 
-  const result = run(root, ['--behavioral', 'alpha-skill'], claude.env);
+  const result = run(root, ['--behavioral', 'alpha-skill', '--graders', '1'], claude.env);
 
   assert.equal(result.status, 1, result.stdout + result.stderr);
-  assert.match(result.stdout, /eval 1: grader returned no valid grading 2 times \(Prompt is too long\)/);
+  assert.match(result.stdout, /eval 1: grader 1\/1 returned no valid grading in 2 tries \(Prompt is too long\)/);
   assert.match(result.stdout, /eval 2: 1\/1 expectations passed/);
   assert.equal(claude.graderCalls().length, 3);
   const results = path.join(root, 'evals', 'results');
@@ -430,7 +466,111 @@ test('fails an eval whose executor exits non-zero, and runs the next', () => {
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /eval 1: executor failed \(exit 1\)/);
   assert.match(result.stdout, /eval 2: 1\/1 expectations passed/);
-  assert.equal(claude.graderCalls().length, 1);
+  assert.equal(claude.graderCalls().length, 3);
   const results = path.join(root, 'evals', 'results');
   assert.equal(fs.readFileSync(path.join(results, 'alpha-skill.eval-1.trace.jsonl'), 'utf8'), partial);
+});
+
+const graded = (...verdicts) => ({
+  expectations: verdicts.map((passed, i) => ({ text: `e${i + 1}`, passed, evidence: `${passed ? 'yes' : 'no'} ${i + 1}` })),
+  summary: { passed: 0, failed: 0, total: verdicts.length, pass_rate: 0 },
+});
+
+test('combines gradings by majority, with evidence from the winning side', () => {
+  // The first grader is outvoted on #1 and #3, so its evidence must not be used.
+  const a = graded(false, true, true);
+  const b = graded(true, false, false);
+  const c = graded(true, true, false);
+
+  const combined = combineGradings(['one', 'two', 'three'], [a, b, c]);
+
+  assert.deepEqual(combined.expectations, [
+    { text: 'one', passed: true, evidence: 'yes 1', votes: [false, true, true] },
+    { text: 'two', passed: true, evidence: 'yes 2', votes: [true, false, true] },
+    { text: 'three', passed: false, evidence: 'no 3', votes: [true, false, false] },
+  ]);
+  assert.deepEqual(combined.summary, { passed: 2, failed: 1, total: 3, pass_rate: 2 / 3 });
+  assert.deepEqual(combined.gradings, [a, b, c]);
+});
+
+test('counts a grader that gave up against, and needs a majority of valid gradings', () => {
+  const split = combineGradings(['one'], [graded(true), null, graded(false)]);
+  assert.deepEqual(split.expectations[0].votes, [true, null, false]);
+  assert.equal(split.expectations[0].passed, false);
+  assert.equal(combineGradings(['one'], [graded(true), null, graded(true)]).expectations[0].passed, true);
+  assert.equal(combineGradings(['one'], [graded(true), null, null]), null);
+});
+
+test('runs the three graders in parallel and passes on a majority', () => {
+  const root = behavioralSandbox();
+  const claude = fakeClaude(root, [verdict(true), verdict(false), verdict(true)], undefined, { graderDelayMs: 500 });
+
+  const result = run(root, ['--behavioral', 'alpha-skill'], claude.env);
+
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /eval 1: 1\/1 expectations passed \(split votes: #1 2\/3\)/);
+  const grading = readGrading(root);
+  assert.equal(grading.expectations[0].passed, true);
+  assert.equal(grading.expectations[0].evidence, 'Read context.txt');
+  assert.deepEqual([...grading.expectations[0].votes].sort(), [false, true, true]);
+  const times = claude.graderTimes();
+  assert.equal(times.length, 3);
+  assert.ok(Math.max(...times.map((t) => t.start)) < Math.min(...times.map((t) => t.end)), 'all three graders overlap');
+});
+
+test('fails an expectation that only one of three graders passes', () => {
+  const root = behavioralSandbox();
+  const claude = fakeClaude(root, [verdict(true), verdict(false), verdict(false)]);
+
+  const result = run(root, ['--behavioral', 'alpha-skill'], claude.env);
+
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /eval 1: 0\/1 expectations passed \(split votes: #1 1\/3\)/);
+  assert.equal(readGrading(root).expectations[0].evidence, 'Never opened context.txt');
+});
+
+test('counts a grader that gives up as a vote against', () => {
+  const root = behavioralSandbox();
+  const overloaded = envelope({ is_error: true, result: 'API Error: overloaded' });
+  const claude = fakeClaude(root, [verdict(true), verdict(false), overloaded]);
+
+  const result = run(root, ['--behavioral', 'alpha-skill'], claude.env);
+
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /grader [123]\/3 returned no valid grading in 2 tries \(API Error: overloaded\)/);
+  assert.match(result.stdout, /eval 1: 0\/1 expectations passed/);
+  assert.equal(claude.graderCalls().length, 4);
+  assert.deepEqual([...readGrading(root).expectations[0].votes].sort(), [false, null, true]);
+  const raw = fs.readFileSync(path.join(root, 'evals', 'results', 'alpha-skill.eval-1.grading.raw.txt'), 'utf8');
+  assert.match(raw, /=== grader [123]\/3: last raw reply ===\n.*overloaded/);
+});
+
+test('fails an eval when fewer than a majority of graders return a grading', () => {
+  const root = behavioralSandbox();
+  const results = path.join(root, 'evals', 'results');
+  writeJson(path.join(results, 'alpha-skill.eval-1.grading.json'), GRADING);
+  const claude = fakeClaude(root, [verdict(true), envelope({ is_error: true, result: 'API Error: overloaded' })]);
+
+  const result = run(root, ['--behavioral', 'alpha-skill'], claude.env);
+
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /eval 1: only 1 of 3 graders returned a valid grading, 2 needed/);
+  assert.equal(fs.existsSync(path.join(results, 'alpha-skill.eval-1.grading.json')), false);
+  const raw = fs.readFileSync(path.join(results, 'alpha-skill.eval-1.grading.raw.txt'), 'utf8');
+  assert.equal(raw.match(/=== grader \d\/3: last raw reply ===/g).length, 2);
+});
+
+test('rejects --graders that is not an odd whole number, or used without --behavioral', () => {
+  const root = behavioralSandbox();
+  for (const value of ['2', '0', '-1', '1.5', 'three']) {
+    const result = run(root, ['--behavioral', 'alpha-skill', '--graders', value, '--dry-run']);
+    assert.equal(result.status, 1, value);
+    assert.match(result.stderr, /--graders must be an odd whole number/);
+  }
+  const deterministic = run(root, ['--graders', '3']);
+  assert.equal(deterministic.status, 1);
+  assert.match(deterministic.stderr, /--graders applies only to --behavioral/);
+  const dry = run(root, ['--behavioral', 'alpha-skill', '--graders', '5', '--dry-run']);
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /graded by 5 grader\(s\), majority vote/);
 });

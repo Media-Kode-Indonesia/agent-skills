@@ -17,11 +17,13 @@
  *     - Rank-1 ratchet: --min-rank1 <pct> fails when routing quality drops
  *       below the checked-in CI baseline.
  *   Tier 3 (opt-in, costs tokens, never in CI):
- *     node scripts/run-evals.js --behavioral <skill> [--dry-run]
+ *     node scripts/run-evals.js --behavioral <skill> [--graders <n>] [--dry-run]
  *     Runs each behavioral eval through headless `claude` in a throwaway
  *     workspace. Execution evals materialize files[] fixtures and grade the
- *     full stream-json trace; dialogue evals need no fixture and grade the
- *     conversational turns. --dry-run prints the plan without executing.
+ *     stream-json trace; dialogue evals need no fixture and grade the
+ *     conversational turns. Each eval is graded by <n> graders in parallel
+ *     (odd, default 3), and an expectation passes on a majority of them.
+ *     --dry-run prints the plan without executing.
  *
  * Zero dependencies. Exit code 1 on any error-level failure.
  */
@@ -31,7 +33,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawn } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const SKILLS_DIR = path.join(ROOT, 'skills');
@@ -42,6 +44,9 @@ const RESULTS_DIR = path.join(ROOT, 'evals', 'results');
 const EXECUTOR_TIMEOUT_MS = 15 * 60 * 1000;
 const GRADER_TIMEOUT_MS = 5 * 60 * 1000;
 const GRADER_ATTEMPTS = 2;
+// One grader's verdict on a borderline expectation can flip from run to run on
+// the same trace; a majority of three is far steadier.
+const DEFAULT_GRADERS = 3;
 // The grader answers through structured output (`--json-schema`), so the CLI
 // enforces this shape instead of a regex digging JSON out of free text.
 const GRADING_SCHEMA = {
@@ -524,11 +529,37 @@ function compactTrace(trace) {
   return out.join('\n');
 }
 
-// One line saying why a `claude` call failed, for the run log.
-function failureReason(err) {
-  if (err.code === 'ETIMEDOUT') return 'timed out';
-  if (typeof err.status === 'number') return `exit ${err.status}`;
-  return String(err.message).split('\n')[0];
+// Runs `claude` with the prompt on stdin: it can be megabytes, and argv would
+// hit the OS argument-size limit (E2BIG). Never rejects. `failure` is null on
+// success, or one line saying why for the run log; stdout is kept either way.
+function runClaude(args, input, { cwd, timeout, maxBuffer }) {
+  return new Promise((resolve) => {
+    const child = spawn('claude', args, { cwd, stdio: ['pipe', 'pipe', 'inherit'] });
+    const chunks = [];
+    let size = 0;
+    let failure = null;
+    const stop = (reason) => {
+      failure = failure || reason;
+      child.kill();
+    };
+    const timer = setTimeout(() => stop('timed out'), timeout);
+    child.stdout.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > maxBuffer) stop('output too large');
+      else chunks.push(chunk);
+    });
+    child.on('error', (err) => {
+      failure = failure || err.message;
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (!failure && code !== 0) failure = `exit ${code}`;
+      resolve({ stdout: Buffer.concat(chunks).toString('utf8'), failure });
+    });
+    // claude can exit before it reads all of stdin; that is not our failure.
+    child.stdin.on('error', () => {});
+    child.stdin.end(input);
+  });
 }
 
 function graderReplyReason(raw) {
@@ -539,10 +570,11 @@ function graderReplyReason(raw) {
   return String(raw).split('\n')[0].slice(0, 160) || 'empty reply';
 }
 
-function parseGraderReply(raw) {
+function parseGraderReply(raw, expectationCount) {
   // `claude -p --output-format json` prints one result envelope; with
   // --json-schema the grading is its structured_output. An error reply has
-  // none. Validate anyway: the result is what decides pass or fail.
+  // none. Validate anyway: the result is what decides pass or fail. Verdicts
+  // are matched to expectations by position, so the count must match too.
   let envelope;
   try {
     envelope = JSON.parse(raw);
@@ -552,12 +584,59 @@ function parseGraderReply(raw) {
   const g = envelope && envelope.structured_output;
   const ok =
     g && Array.isArray(g.expectations) &&
+    (expectationCount === undefined || g.expectations.length === expectationCount) &&
     g.expectations.every((e) => e && typeof e.text === 'string' && typeof e.passed === 'boolean') &&
     g.summary && typeof g.summary.passed === 'number' && typeof g.summary.total === 'number';
   return ok ? g : null;
 }
 
-function runBehavioral(skillName, dryRun) {
+// One grader: a reply without a valid grading (an API error, a wrong number of
+// verdicts) is retried once before this grader gives up.
+async function gradeOnce(prompt, expectationCount) {
+  let raw = '';
+  for (let attempt = 1; attempt <= GRADER_ATTEMPTS; attempt++) {
+    const reply = await runClaude(
+      ['-p', '--output-format', 'json', '--json-schema', JSON.stringify(GRADING_SCHEMA)],
+      prompt,
+      { timeout: GRADER_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
+    );
+    // On an API error ("Prompt is too long", an overload) `claude` exits
+    // non-zero, but its JSON envelope on stdout still says why.
+    raw = reply.stdout || reply.failure;
+    const grading = parseGraderReply(raw, expectationCount);
+    if (grading) return { grading, raw };
+  }
+  return { grading: null, raw };
+}
+
+// Combines the graders' gradings (null for a grader that gave up) by majority.
+// An expectation passes when more than half of all graders pass it, so a
+// grader that gave up counts against it. With fewer valid gradings than a
+// majority, there is no verdict: returns null.
+function combineGradings(expectations, gradings) {
+  const needed = Math.floor(gradings.length / 2) + 1;
+  if (gradings.filter(Boolean).length < needed) return null;
+  const combined = expectations.map((text, i) => {
+    const votes = gradings.map((g) => (g ? g.expectations[i].passed : null));
+    const passed = votes.filter((v) => v === true).length >= needed;
+    // Evidence from a grader on the winning side; the others stay in gradings.
+    const { evidence } = gradings.find((g) => g && g.expectations[i].passed === passed).expectations[i];
+    return { text, passed, evidence, votes };
+  });
+  const passedCount = combined.filter((e) => e.passed).length;
+  return {
+    expectations: combined,
+    summary: {
+      passed: passedCount,
+      failed: combined.length - passedCount,
+      total: combined.length,
+      pass_rate: combined.length ? passedCount / combined.length : 0,
+    },
+    gradings,
+  };
+}
+
+async function runBehavioral(skillName, dryRun, graders = DEFAULT_GRADERS) {
   const caseFile = path.join(CASES_DIR, `${skillName}.json`);
   if (!fs.existsSync(caseFile)) {
     console.error(`No eval case file for "${skillName}"`);
@@ -590,7 +669,7 @@ function runBehavioral(skillName, dryRun) {
       const artifact = kind === 'dialogue'
         ? 'dialogue transcript; no fixture required'
         : `execution trace in workspace + ${fixtures} fixture(s)`;
-      console.log(`[dry-run] eval ${ev.id}: ${artifact}; claude -p --verbose --output-format stream-json --permission-mode acceptEdits --allowedTools ${EXECUTOR_TOOLS} --append-system-prompt <${skillName}/SKILL.md> < prompt-on-stdin`);
+      console.log(`[dry-run] eval ${ev.id}: ${artifact}; claude -p --verbose --output-format stream-json --permission-mode acceptEdits --allowedTools ${EXECUTOR_TOOLS} --append-system-prompt <${skillName}/SKILL.md> < prompt-on-stdin; graded by ${graders} grader(s), majority vote`);
       continue;
     }
     const base = path.join(RESULTS_DIR, `${skillName}.eval-${ev.id}`);
@@ -609,20 +688,18 @@ function runBehavioral(skillName, dryRun) {
     // edit files and run commands in the throwaway workspace; without it,
     // headless denials would force the exact narrate-instead-of-perform
     // failure mode that trace grading exists to catch.
-    let trace;
-    try {
-      trace = execFileSync(
-        'claude',
-        ['-p', '--verbose', '--output-format', 'stream-json',
-          '--permission-mode', 'acceptEdits',
-          '--allowedTools', EXECUTOR_TOOLS,
-          '--append-system-prompt', `Follow this skill exactly:\n\n${fs.readFileSync(skillFile, 'utf8')}`],
-        { input: ev.prompt, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, cwd: workspace, timeout: EXECUTOR_TIMEOUT_MS },
-      );
-    } catch (err) {
+    const { stdout: trace, failure } = await runClaude(
+      ['-p', '--verbose', '--output-format', 'stream-json',
+        '--permission-mode', 'acceptEdits',
+        '--allowedTools', EXECUTOR_TOOLS,
+        '--append-system-prompt', `Follow this skill exactly:\n\n${fs.readFileSync(skillFile, 'utf8')}`],
+      ev.prompt,
+      { cwd: workspace, timeout: EXECUTOR_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 },
+    );
+    if (failure) {
       // A crash or timeout fails this eval, not the whole run.
-      fs.writeFileSync(`${base}.trace.jsonl`, String(err.stdout || ''));
-      console.log(`  ✗  eval ${ev.id}: executor failed (${failureReason(err)}) — partial trace saved to ${path.relative(ROOT, base)}.trace.jsonl`);
+      fs.writeFileSync(`${base}.trace.jsonl`, trace);
+      console.log(`  ✗  eval ${ev.id}: executor failed (${failure}) — partial trace saved to ${path.relative(ROOT, base)}.trace.jsonl`);
       failures++;
       continue;
     }
@@ -645,35 +722,30 @@ function runBehavioral(skillName, dryRun) {
       `===TRACE START===\n${compactTrace(trace)}\n===TRACE END===`,
       'Return one entry per expectation, in order, with the evidence from the trace that decided it, and a summary that counts them.',
     ].join('\n\n');
-    // The trace can be megabytes; pass the grader prompt via stdin, never
-    // argv, or it would blow past the OS argument-size limit (E2BIG).
-    // If a reply still carries no valid grading (an API error, say), grade
-    // once more before giving up, so one bad reply doesn't throw away the
-    // whole execution run.
-    let raw = '';
-    let grading = null;
-    for (let attempt = 1; attempt <= GRADER_ATTEMPTS && !grading; attempt++) {
-      try {
-        raw = execFileSync(
-          'claude',
-          ['-p', '--output-format', 'json', '--json-schema', JSON.stringify(GRADING_SCHEMA)],
-          { input: graderPrompt, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: GRADER_TIMEOUT_MS },
-        );
-      } catch (err) {
-        // `claude` exits non-zero on an API error ("Prompt is too long", an
-        // overload); its JSON envelope on stdout still says why.
-        raw = String(err.stdout || '') || failureReason(err);
-      }
-      grading = parseGraderReply(raw);
+    const results = await Promise.all(
+      Array.from({ length: graders }, () => gradeOnce(graderPrompt, ev.expectations.length)),
+    );
+    const failed = results.map((r, i) => ({ ...r, n: i + 1 })).filter((r) => !r.grading);
+    for (const r of failed) {
+      console.log(`  !  eval ${ev.id}: grader ${r.n}/${graders} returned no valid grading in ${GRADER_ATTEMPTS} tries (${graderReplyReason(r.raw)})`);
     }
+    if (failed.length) {
+      fs.writeFileSync(`${base}.grading.raw.txt`, failed.map((r) => `=== grader ${r.n}/${graders}: last raw reply ===\n${r.raw}\n`).join('\n'));
+    }
+    const grading = combineGradings(ev.expectations, results.map((r) => r.grading));
     if (!grading) {
-      fs.writeFileSync(`${base}.grading.raw.txt`, raw);
-      console.log(`  ✗  eval ${ev.id}: grader returned no valid grading ${GRADER_ATTEMPTS} times (${graderReplyReason(raw)}) — last raw reply saved to ${path.relative(ROOT, base)}.grading.raw.txt`);
+      console.log(`  ✗  eval ${ev.id}: only ${graders - failed.length} of ${graders} graders returned a valid grading, ${Math.floor(graders / 2) + 1} needed — raw replies saved to ${path.relative(ROOT, base)}.grading.raw.txt`);
       failures++;
       continue;
     }
     fs.writeFileSync(`${base}.grading.json`, JSON.stringify(grading, null, 2) + '\n');
-    console.log(`eval ${ev.id}: ${grading.summary.passed}/${grading.summary.total} expectations passed -> ${path.relative(ROOT, base)}.grading.json`);
+    // A split vote marks an expectation the graders read differently: worth a
+    // look at its wording before trusting either verdict.
+    const split = grading.expectations
+      .map((e, i) => ({ i: i + 1, yes: e.votes.filter((v) => v === true).length }))
+      .filter((s) => s.yes > 0 && s.yes < graders)
+      .map((s) => `#${s.i} ${s.yes}/${graders}`);
+    console.log(`eval ${ev.id}: ${grading.summary.passed}/${grading.summary.total} expectations passed${split.length ? ` (split votes: ${split.join(', ')})` : ''} -> ${path.relative(ROOT, base)}.grading.json`);
     if (grading.summary.passed < grading.summary.total) failures++;
   }
   process.exit(failures ? 1 : 0);
@@ -684,6 +756,21 @@ function runBehavioral(skillName, dryRun) {
 function main(args = process.argv.slice(2)) {
   const bIdx = args.indexOf('--behavioral');
   const rankIdx = args.indexOf('--min-rank1');
+  const gradersIdx = args.indexOf('--graders');
+  let graders = DEFAULT_GRADERS;
+  if (gradersIdx !== -1) {
+    const raw = args[gradersIdx + 1];
+    graders = Number(raw);
+    // Odd, so a majority always exists.
+    if (!/^[1-9][0-9]*$/.test(raw || '') || graders % 2 === 0) {
+      console.error('--graders must be an odd whole number, such as 1 or 3');
+      process.exit(1);
+    }
+    if (bIdx === -1) {
+      console.error('--graders applies only to --behavioral');
+      process.exit(1);
+    }
+  }
   let minRank1 = null;
   if (rankIdx !== -1) {
     const raw = args[rankIdx + 1];
@@ -698,7 +785,10 @@ function main(args = process.argv.slice(2)) {
       console.error('--min-rank1 applies only to deterministic evals');
       process.exit(1);
     }
-    runBehavioral(args[bIdx + 1], args.includes('--dry-run'));
+    runBehavioral(args[bIdx + 1], args.includes('--dry-run'), graders).catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
   } else {
     runDeterministic(minRank1);
   }
@@ -706,4 +796,4 @@ function main(args = process.argv.slice(2)) {
 
 if (require.main === module) main();
 
-module.exports = { materializeWorkspace, parseGraderReply, compactTrace };
+module.exports = { materializeWorkspace, parseGraderReply, compactTrace, combineGradings };
