@@ -1,0 +1,9 @@
+{
+  "name": "kettle-shop-admin",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  }
+}

@@ -37,6 +37,12 @@ This skill needs a live, responsive user. **Do not invoke in non-interactive con
 
 ## The Process
 
+### Step 0: Read before you ask
+
+Before the first question, read what you can reach yourself: the ticket or message thread, the README, the code the ask touches, and any docs or data in the repository. Never spend the user's turn on a fact you can look up: which framework, what the page does today, what was already tried.
+
+Questions are for what lives only in the user's head: who it's for, why now, what success looks like, and which trade-off wins. Fold what you found into the hypothesis, so the user reacts to evidence instead of re-explaining the project.
+
 ### Step 1: Hypothesize, with a confidence number
 
 Before asking anything, write down your current best read of what the user wants in **one sentence**, plus an honest confidence number (0–100%):
@@ -50,6 +56,8 @@ The number forces honesty. If you wrote down a high number but can't actually pr
 
 When confidence is below ~70%, append a brief reason on the same line — what's still unresolved or missing. This tells the user exactly what the interview needs to surface, and prevents the number from being a vague signal.
 
+Treat the number as a way to show the user where you stand, not as a measurement. Language models state confidence that runs higher than their accuracy ([Xiong et al., ICLR 2024](https://arxiv.org/abs/2306.13063)), so the gate is the prediction test in The 95% Confidence Stop, not the number.
+
 ### Step 2: Ask one question at a time, each with a guess attached
 
 Format:
@@ -60,6 +68,10 @@ GUESS: <your hypothesis for the answer, with the reasoning that produced it>
 ```
 
 Wait for the user to react before asking the next question.
+
+**Which question first:** the one whose answer would change the most about what you'd build. Who and why usually come before how. A question whose every plausible answer leads to the same build isn't worth the user's turn.
+
+**With a structured question tool:** if your harness has one (Claude Code's `AskUserQuestion`, for example), use it for the single question. Put your guess first as the recommended option, add one to three real alternatives, and keep the reasoning in the option's description. The user can still type their own answer, so the guess stays a hypothesis rather than a menu.
 
 **Why one at a time, not a batch:**
 
@@ -91,9 +103,11 @@ When you hear these, the question to ask is:
 
 That single question often does more work than the previous five.
 
+**When the answer is "I don't know":** that's an answer, not a dodge. Don't press until the user invents something you'll then treat as fact. Record it under Open in the restate with the assumption you'll work from, and name the cheapest way to find out: ask the person who knows, look at the data, or build a throwaway prototype (`idea-refine` for variations, a spike in `planning-and-task-breakdown`).
+
 ### Step 4: Restate intent in the user's own words
 
-When your confidence is high, write back what you now think the user wants. Keep it tight (5–8 lines), use their language where possible, and structure it so the user can confirm or correct line by line:
+When your confidence is high, write back what you now think the user wants. Keep it tight (6–8 lines; drop Open when nothing is open), use their language where possible, and structure it so the user can confirm or correct line by line:
 
 ```
 Here's what I now think you want:
@@ -104,6 +118,7 @@ Here's what I now think you want:
 - Success:      <one line — how we know it worked>
 - Constraint:   <one line — the binding limit>
 - Out of scope: <one line — what we're explicitly not doing>
+- Open:         <what the user couldn't answer, and the assumption we'll use>
 
 Yes / no / refine?
 ```
@@ -191,9 +206,10 @@ Two questions in, the agent has discovered the actual ask isn't "a dashboard." I
 |---|---|
 | "The ask is clear enough" | If you can't write the user's desired outcome in one sentence right now, the ask isn't clear. Run Step 1 before deciding. |
 | "Asking too many questions wastes their time" | Time wasted by 4–6 targeted questions is small. Time wasted by building the wrong thing is enormous, and the user is the one bearing that cost. |
-| "I'll figure it out as I build" | Switching costs after code exists are 10x what they are now. Discovery during implementation is rework. |
+| "I'll figure it out as I build" | Once code exists, a misfit is rework: code, tests, and the user's expectations all have to move, and the user tends to rationalize the wrong thing into "good enough." |
 | "They said 'whatever you think,' so I should just decide" | "Whatever you think" is delegation, not decision. Re-ask with two concrete options as a choice. |
-| "I should give them several options to pick from" | Options work when the user knows what they want and is choosing between trade-offs. They don't know what they want yet. Listing options widens the search; asking narrows it. |
+| "I should give them several options to pick from" | Solution options work when the user knows what they want and is choosing between trade-offs. They don't know what they want yet. Listing designs widens the search; asking narrows it. Answer choices on one question, with your guess first, are fine. |
+| "I'll ask, it's faster than reading the code" | It's faster for you and slower for them. Every question the repo could have answered spends the user's attention on something other than intent. |
 | "If I attach my guess, I'm leading them" | Leading is the point. Reacting is faster than generating from scratch. The risk is sycophancy, not leading; mitigate by being visibly willing to be wrong. |
 | "We've talked enough, I get it" | Test it: can you predict their reaction to the next three questions? If not, you don't get it yet. |
 | "The user said yes, we're done" | If the yes followed a vague restate or an open-ended "sounds good," the yes is hollow. Restate concretely and re-confirm. |
@@ -201,6 +217,7 @@ Two questions in, the agent has discovered the actual ask isn't "a dashboard." I
 ## Red Flags
 
 - Three or more questions in a single message: that's batching, not interviewing
+- Asking the user something the ticket, the repository, or its docs already answer
 - A question without your hypothesis attached: that's surveying, not committing
 - Accepting "whatever you think is best" as a terminal answer
 - Producing a spec, plan, or task list before the user has explicitly confirmed your restate
@@ -210,16 +227,18 @@ Two questions in, the agent has discovered the actual ask isn't "a dashboard." I
 - A confidence number below ~70% with no reason attached: the user can't help close the gap if they don't know what's missing
 - Saving the intent doc before the user has confirmed (the doc itself implies a yes the user didn't give)
 - Skipping the "Out of scope" line in the restate (silent disagreement about non-goals is half of misalignment)
+- Pressing an "I don't know" until the user makes up an answer, instead of recording it as open
 
 ## Verification
 
 After applying interview-me:
 
+- [ ] The ticket, repository, and docs were read before the first question, and no question asked for a fact they answer
 - [ ] An explicit hypothesis with a confidence number was stated in the first turn
 - [ ] Every confidence number below ~70% was accompanied by a one-line reason (what's still unresolved or missing)
 - [ ] Questions were asked one at a time, each with the agent's guess attached
 - [ ] At least one "what would you actually want if you didn't have to justify it?" probe ran when the user gave a sophistication-signaling or convention-signaling answer
-- [ ] A concrete restate (Outcome / User / Why now / Success / Constraint / Out of scope) was written back to the user
+- [ ] A concrete restate (Outcome / User / Why now / Success / Constraint / Out of scope, plus Open when anything is unanswered) was written back to the user
 - [ ] The user confirmed the restate with an explicit yes (not "whatever you think," not "sounds good," not silence)
 - [ ] At the stop point, the agent could predict reactions to the next three questions it would ask
 - [ ] Any handoff to a downstream skill (`idea-refine`, `spec-driven-development`) was framed in terms of the confirmed intent, not the original underspecified ask

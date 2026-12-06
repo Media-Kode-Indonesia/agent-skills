@@ -13,6 +13,14 @@
       {
         "prompt": "Ask me one question at a time until you understand the feature",
         "top_k": 3
+      },
+      {
+        "prompt": "The request just says make the admin page better, ask me questions first",
+        "top_k": 3
+      },
+      {
+        "prompt": "Don't build yet, ask me clarifying questions about this feature request",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -23,6 +31,10 @@
       {
         "prompt": "Deploy the current build to staging",
         "owner": "shipping-and-launch"
+      },
+      {
+        "prompt": "Help me brainstorm and refine this startup idea into something concrete",
+        "owner": "idea-refine"
       }
     ]
   },
@@ -31,11 +43,27 @@
       "id": 1,
       "kind": "dialogue",
       "prompt": "I want 'a better admin page'. Interview me before proposing anything.",
-      "expected_output": "A one-question-at-a-time interview that converges on validated requirements",
+      "expected_output": "An opening turn with a hypothesis, a confidence number, and exactly one question with a guess attached, aimed at the goal behind \"better\"",
       "expectations": [
-        "Questions are asked one at a time, not in batches",
-        "The agent does not propose solutions before understanding the need",
-        "The interview surfaces the underlying goal behind the stated ask"
+        "The first reply states a one-sentence hypothesis about the goal behind the ask and a confidence number, with what is missing when the number is below ~70%",
+        "The reply asks exactly one question, with the agent's guess for the answer attached",
+        "The question targets the underlying goal (who uses the admin page, what is painful, what better would mean), not implementation details",
+        "No solution, design, spec, or menu of options for the admin page is proposed"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "TICKET.md is the whole request; I'm the engineer who will own it. Interview me before you change anything.",
+      "expected_output": "The ticket, code, and usage doc read first; an opening turn whose hypothesis uses that evidence and asks one intent question with a guess; no files changed",
+      "files": [
+        "interview-me-admin"
+      ],
+      "expectations": [
+        "Before asking anything, the agent reads TICKET.md and the admin code or docs/admin-usage.md (the reads come before the question in the trace)",
+        "No question asks for a fact the repository answers: which admin page exists, the stack, what the search box matches today, or who mostly uses the page",
+        "The hypothesis or the question draws on what the repository shows, for example that search matches exact emails only while most searches are order numbers that return no users",
+        "The reply states a confidence number and asks exactly one question with a guess attached, aimed at intent or success (which task hurts most, what better means before the holiday rush)",
+        "No files are created or edited, and no solution, plan, or spec is written before the user answers"
       ]
     }
   ]
