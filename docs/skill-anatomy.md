@@ -85,6 +85,11 @@ The heart of the skill. This is the step-by-step workflow the agent follows. Mus
 **Good:** "Run `npm test` and verify all tests pass"
 **Bad:** "Make sure the tests work"
 
+**Name where a step's output goes.** When a step produces something another person should check before the work goes on (on-call questions, a threat model, the states a component must handle, the class of each review finding), say which file or which part of the reply holds it: the first section of the runbook, the top of the test file, a table in the final report. An agent told only to "write down" or "list" something does it in its private reasoning, where nobody can check it. That held even when the skill said "post it as a message". Self-checks that only the agent needs ("ask: what is the simplest thing that could work?") can stay in its reasoning.
+
+**Good:** "Make the questions your first edit: a 'Questions on-call will ask' section in the runbook"
+**Bad:** "Write down the questions before instrumenting"
+
 ### Common Rationalizations
 The most distinctive feature of well-crafted skills. These are excuses agents use to skip important steps, paired with rebuttals. They prevent the agent from rationalizing its way out of following the process.
 
