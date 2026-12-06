@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
-const { materializeWorkspace, parseGraderReply } = require('./run-evals');
+const { materializeWorkspace, parseGraderReply, compactTrace } = require('./run-evals');
 
 const RUNNER = path.join(__dirname, 'run-evals.js');
 
@@ -73,40 +73,51 @@ const GRADING = {
   summary: { passed: 1, failed: 0, total: 1, pass_rate: 1 },
 };
 
-// A stand-in `claude` on PATH. The executor call (--verbose) prints a trace;
-// each grader call is logged and answered with the next envelope in replies.
-function fakeClaude(root, replies) {
+const TRACE_DONE = '{"type":"result","result":"done"}\n';
+
+// A stand-in `claude` on PATH. Executor calls (--verbose) and grader calls
+// are each logged with their stdin and answered in turn from their own list;
+// the last answer repeats. An answer is stdout text, or { out, code } to exit
+// non-zero.
+function fakeClaude(root, graderReplies, executorReplies = [TRACE_DONE]) {
   const bin = path.join(root, 'bin');
   fs.mkdirSync(bin, { recursive: true });
-  writeJson(path.join(bin, 'replies.json'), replies);
+  writeJson(path.join(bin, 'replies.json'), { grader: graderReplies, executor: executorReplies });
   const script = path.join(bin, 'claude');
   fs.writeFileSync(script, `#!/usr/bin/env node
 const fs = require('fs');
 const path = require('path');
-fs.readFileSync(0);
+const input = fs.readFileSync(0, 'utf8');
 const args = process.argv.slice(2);
-if (args.includes('--verbose')) {
-  process.stdout.write('{"type":"result","result":"done"}\\n');
-  process.exit(0);
-}
-const log = path.join(__dirname, 'grader-calls.json');
+const role = args.includes('--verbose') ? 'executor' : 'grader';
+const log = path.join(__dirname, role + '-calls.json');
 const calls = fs.existsSync(log) ? JSON.parse(fs.readFileSync(log, 'utf8')) : [];
-calls.push(args);
+calls.push({ args, input });
 fs.writeFileSync(log, JSON.stringify(calls));
-const replies = JSON.parse(fs.readFileSync(path.join(__dirname, 'replies.json'), 'utf8'));
-process.stdout.write(replies[Math.min(calls.length, replies.length) - 1]);
+const replies = JSON.parse(fs.readFileSync(path.join(__dirname, 'replies.json'), 'utf8'))[role];
+const reply = replies[Math.min(calls.length, replies.length) - 1];
+const { out, code } = typeof reply === 'string' ? { out: reply, code: 0 } : reply;
+process.stdout.write(out);
+process.exitCode = code;
 `);
   fs.chmodSync(script, 0o755);
+  const calls = (role) => {
+    const log = path.join(bin, `${role}-calls.json`);
+    return fs.existsSync(log) ? JSON.parse(fs.readFileSync(log, 'utf8')) : [];
+  };
   return {
     env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` },
-    graderCalls: () => JSON.parse(fs.readFileSync(path.join(bin, 'grader-calls.json'), 'utf8')),
+    graderCalls: () => calls('grader').map((c) => c.args),
+    graderInputs: () => calls('grader').map((c) => c.input),
   };
 }
 
-function behavioralSandbox() {
+function behavioralSandbox(evalCount = 1) {
   const root = makeSandbox();
   writeSkill(root, 'alpha-skill', 'Handles alpha widgets. Use when changing alpha widgets.');
-  writeJson(path.join(root, 'evals', 'cases', 'alpha-skill.json'), completeCase('alpha-skill', 'change alpha widget'));
+  const testCase = completeCase('alpha-skill', 'change alpha widget');
+  for (let id = 2; id <= evalCount; id++) testCase.evals.push({ ...behavioralEval(), id });
+  writeJson(path.join(root, 'evals', 'cases', 'alpha-skill.json'), testCase);
   return root;
 }
 
@@ -334,4 +345,92 @@ test('passes when the regrade returns a valid grading', () => {
 
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(claude.graderCalls().length, 2);
+});
+
+test('compacts a stream-json trace for the grader', () => {
+  const long = `${'a'.repeat(15000)}${'b'.repeat(15000)}`;
+  const lines = [
+    { type: 'system', subtype: 'init', tools: ['Read'] },
+    { type: 'stream_event', event: { delta: { text: 'Fix' } } },
+    { type: 'system', subtype: 'thinking_tokens', count: 12 },
+    { type: 'rate_limit_event' },
+    { type: 'assistant', message: { content: [
+      { type: 'thinking', thinking: 'Check the test first.', signature: 'SIGNATURE-BLOB' },
+      { type: 'text', text: 'Reading the test.' },
+      { type: 'tool_use', id: 'tu_1', name: 'Read', input: { file_path: 'test/a.test.js' } },
+    ] } },
+    { type: 'user', message: { content: [
+      { type: 'tool_result', tool_use_id: 'tu_1', content: [{ type: 'text', text: long }] },
+    ] }, tool_use_result: { file: { content: long } } },
+    { type: 'system', subtype: 'task_started', task_id: 't1', description: 'Review the fix' },
+    { type: 'assistant', parent_tool_use_id: 'tu_9', message: { content: [{ type: 'text', text: 'Subagent finding.' }] } },
+    { type: 'result', subtype: 'success', is_error: false, num_turns: 4, result: 'Fixed.', usage: { input_tokens: 9 } },
+  ].map((l) => JSON.stringify(l));
+  lines.push('not json');
+
+  const out = compactTrace(lines.join('\n')).split('\n');
+  const events = out.slice(0, -1).map((l) => JSON.parse(l));
+
+  assert.deepEqual(events.map((e) => e.subtype || e.type), ['assistant', 'user', 'task_started', 'assistant', 'success']);
+  assert.deepEqual(events[0].content, [
+    { type: 'thinking', thinking: 'Check the test first.' },
+    { type: 'text', text: 'Reading the test.' },
+    { type: 'tool_use', id: 'tu_1', name: 'Read', input: { file_path: 'test/a.test.js' } },
+  ]);
+  const result = events[1].content[0];
+  assert.equal(result.tool_use_id, 'tu_1');
+  assert.equal(events[1].tool_use_result, undefined);
+  assert.match(result.content, /^a{10000}\n\[\.\.\. 10000 characters omitted \.\.\.\]\nb{10000}$/);
+  assert.equal(events[3].parent_tool_use_id, 'tu_9');
+  assert.deepEqual(events[4], { type: 'result', subtype: 'success', is_error: false, num_turns: 4, result: 'Fixed.' });
+  assert.equal(out.at(-1), 'not json');
+});
+
+test('sends the grader the compacted trace and saves the full one', () => {
+  const root = behavioralSandbox();
+  const trace = [
+    JSON.stringify({ type: 'stream_event', event: { delta: { text: 'partial' } } }),
+    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Inspected context.txt.' }] } }),
+    TRACE_DONE,
+  ].join('\n');
+  const claude = fakeClaude(root, [envelope({ structured_output: GRADING })], [trace]);
+
+  const result = run(root, ['--behavioral', 'alpha-skill'], claude.env);
+
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const [input] = claude.graderInputs();
+  assert.match(input, /Inspected context\.txt\./);
+  assert.doesNotMatch(input, /stream_event/);
+  const saved = fs.readFileSync(path.join(root, 'evals', 'results', 'alpha-skill.eval-1.trace.jsonl'), 'utf8');
+  assert.match(saved, /stream_event/);
+});
+
+test('fails an eval whose grader exits non-zero, and grades the next', () => {
+  const root = behavioralSandbox(2);
+  const tooLong = { out: envelope({ is_error: true, result: 'Prompt is too long' }), code: 1 };
+  const claude = fakeClaude(root, [tooLong, tooLong, envelope({ structured_output: GRADING })]);
+
+  const result = run(root, ['--behavioral', 'alpha-skill'], claude.env);
+
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /eval 1: grader returned no valid grading 2 times \(Prompt is too long\)/);
+  assert.match(result.stdout, /eval 2: 1\/1 expectations passed/);
+  assert.equal(claude.graderCalls().length, 3);
+  const results = path.join(root, 'evals', 'results');
+  assert.match(fs.readFileSync(path.join(results, 'alpha-skill.eval-1.grading.raw.txt'), 'utf8'), /Prompt is too long/);
+});
+
+test('fails an eval whose executor exits non-zero, and runs the next', () => {
+  const root = behavioralSandbox(2);
+  const partial = '{"type":"system","subtype":"init"}\n';
+  const claude = fakeClaude(root, [envelope({ structured_output: GRADING })], [{ out: partial, code: 1 }, TRACE_DONE]);
+
+  const result = run(root, ['--behavioral', 'alpha-skill'], claude.env);
+
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /eval 1: executor failed \(exit 1\)/);
+  assert.match(result.stdout, /eval 2: 1\/1 expectations passed/);
+  assert.equal(claude.graderCalls().length, 1);
+  const results = path.join(root, 'evals', 'results');
+  assert.equal(fs.readFileSync(path.join(results, 'alpha-skill.eval-1.trace.jsonl'), 'utf8'), partial);
 });
