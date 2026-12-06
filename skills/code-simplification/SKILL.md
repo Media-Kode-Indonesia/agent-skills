@@ -1,6 +1,6 @@
 ---
 name: code-simplification
-description: Simplifies code for clarity. Use when refactoring code for clarity without changing behavior. Use when code works but is harder to read, maintain, or extend than it should be. Use when reviewing code that has accumulated unnecessary complexity.
+description: Simplifies code for clarity without changing behavior. Use when refactoring working code that is harder to read, maintain, or extend than it should be: deep nesting, long functions, nested ternaries, confusing names, duplicated logic, dead code, or unnecessary abstraction. Use when reviewing code that has accumulated unnecessary complexity, or when checking that a refactor preserves return values and error behavior.
 ---
 
 # Code Simplification
@@ -27,6 +27,11 @@ Simplify code by reducing complexity while preserving exact behavior. The goal i
 - The code is performance-critical and the "simpler" version would be measurably slower
 - You're about to rewrite the module entirely — simplifying throwaway code wastes effort
 
+**Related skills:**
+- The code is untested: pin its behavior with characterization tests first → `test-driven-development`
+- The goal is speed, not readability → `performance-optimization`
+- Reviewing someone else's change → `code-review-and-quality`
+
 ## The Five Principles
 
 ### 1. Preserve Behavior Exactly
@@ -40,6 +45,8 @@ ASK BEFORE EVERY CHANGE:
 → Does this preserve the same side effects and ordering?
 → Do all existing tests still pass without modification?
 ```
+
+**Passing tests prove only what they run.** In one run, a module's only test called `getUser('u1')`, and it still passed after `async` and `await` were removed from `getUser`. That removal turned a rejected promise into a synchronous throw for a missing ID (see [the TypeScript examples](#typescript--javascript)). `node --test --experimental-test-coverage` showed the throw branch was never executed. Before simplifying, check coverage for the lines you'll touch. Where it's missing, write characterization tests that pin the current behavior (`test-driven-development`), including error paths and the exact shape of return values.
 
 ### 2. Follow Project Conventions
 
@@ -82,12 +89,15 @@ const result = items.reduce((acc, item) => ({
   [item.id]: { ...acc[item.id], count: (acc[item.id]?.count ?? 0) + 1 }
 }), {});
 
-// CLEAR: Named intermediate step
-const countById = new Map<string, number>();
+// CLEAR: A plain loop that builds the same shape
+const result: Record<string, { count: number }> = {};
 for (const item of items) {
-  countById.set(item.id, (countById.get(item.id) ?? 0) + 1);
+  const entry = (result[item.id] ??= { count: 0 });
+  entry.count += 1;
 }
 ```
+
+The reduce copied the whole accumulator for every item. With 20,000 distinct IDs it took 48 seconds; the loop took 3 ms. Rewriting it to return a `Map` instead would look cleaner, but callers reading `result.a.count` would get `undefined` and `JSON.stringify(result)` would give `{}`. Changing the shape changes the interface, so it is not a simplification.
 
 ### 4. Maintain Balance
 
@@ -96,6 +106,7 @@ Simplification has a failure mode: over-simplification. Watch for these traps:
 - **Inlining too aggressively** — removing a helper that gave a concept a name makes the call site harder to read
 - **Combining unrelated logic** — two simple functions merged into one complex function is not simpler
 - **Removing "unnecessary" abstraction** — some abstractions exist for extensibility or testability, not complexity
+- **Merging look-alike code** — extract duplication only when the copies change together for the same reason; two blocks that merely look alike today will diverge
 - **Optimizing for line count** — fewer lines is not the goal; easier comprehension is
 
 ### 5. Scope to What Changed
@@ -116,6 +127,7 @@ BEFORE SIMPLIFYING, ANSWER:
 - Are there tests that define the expected behavior?
 - Why might it have been written this way? (Performance? Platform constraint? Historical reason?)
 - Check git blame: what was the original context for this code?
+- Which of these lines do the tests execute? (run the suite with coverage)
 ```
 
 If you can't answer these, you're not ready to simplify. Read more context first.
@@ -148,11 +160,13 @@ Scan for these patterns — each one is a concrete signal, not a vague smell:
 
 | Pattern | Signal | Simplification |
 |---------|--------|----------------|
-| Duplicated logic | Same 5+ lines in multiple places | Extract to a shared function |
-| Dead code | Unreachable branches, unused variables, commented-out blocks | Remove (after confirming it's truly dead) |
+| Duplicated logic | Same 5+ lines in multiple places that change together | Extract to a shared function |
+| Dead code | Unreachable branches, unused variables, commented-out blocks | Remove (after confirming it's truly dead; see below) |
 | Unnecessary abstractions | Wrapper that adds no value | Inline the wrapper, call the underlying function directly |
 | Over-engineered patterns | Factory-for-a-factory, strategy-with-one-strategy | Replace with the simple direct approach |
 | Redundant type assertions | Casting to a type that's already inferred | Remove the assertion |
+
+**Confirming dead code.** Let a tool find the candidates: in a run, `npx knip` listed the unused files and the unused export in a small JS project. The compiler can flag unused locals too (`noUnusedLocals`). Then check what a tool can't see: lookups by string name, framework conventions (file-based routes, dependency injection), and other repositories that import a published package. An export of a published package is public API even when nothing in this repository uses it; remove it through `deprecation-and-migration`.
 
 ### Step 3: Apply Changes Incrementally
 
@@ -189,15 +203,14 @@ If the "simplified" version is harder to understand or review, revert. Not every
 ### TypeScript / JavaScript
 
 ```typescript
-// SIMPLIFY: Unnecessary async wrapper
-// Before
+// LOOKS REDUNDANT, ISN'T: async + return await
 async function getUser(id: string): Promise<User> {
   return await userService.findById(id);
 }
-// After
-function getUser(id: string): Promise<User> {
-  return userService.findById(id);
-}
+// Removing `async` and `await` changed behavior in a run. When findById threw synchronously
+// (a missing id), the async version returned a rejected promise and the caller's .catch()
+// handled it; without `async`, the error was thrown at the call site and .catch() never ran.
+// Without `await`, getUser also disappeared from the async stack trace of a later rejection.
 
 // SIMPLIFY: Verbose conditional assignment
 // Before
@@ -207,7 +220,7 @@ if (user.nickname) {
 } else {
   displayName = user.fullName;
 }
-// After
+// After (|| keeps the original truthiness check; ?? would keep an empty nickname)
 const displayName = user.nickname || user.fullName;
 
 // SIMPLIFY: Manual array building
@@ -273,21 +286,23 @@ def process(data):
 ### React / JSX
 
 ```tsx
-// SIMPLIFY: Verbose conditional rendering
+// SIMPLIFY: State that only mirrors props
 // Before
-function UserBadge({ user }: Props) {
-  if (user.isAdmin) {
-    return <Badge variant="admin">Admin</Badge>;
-  } else {
-    return <Badge variant="default">User</Badge>;
-  }
+function Greeting({ first, last }: Props) {
+  const [fullName, setFullName] = useState('');
+  useEffect(() => {
+    setFullName(`${first} ${last}`);
+  }, [first, last]);
+  return <p>{fullName}</p>;
 }
-// After
-function UserBadge({ user }: Props) {
-  const variant = user.isAdmin ? 'admin' : 'default';
-  const label = user.isAdmin ? 'Admin' : 'User';
-  return <Badge variant={variant}>{label}</Badge>;
+// After: compute it during render
+function Greeting({ first, last }: Props) {
+  const fullName = `${first} ${last}`;
+  return <p>{fullName}</p>;
 }
+// In a React 19 run, the "Before" version rendered twice, the first time with an empty
+// name; the "After" version rendered once with the full name. The visible difference is
+// that the empty first render goes away.
 
 // SIMPLIFY: Prop drilling through intermediate components
 // Before — consider whether context or composition solves this better.
@@ -305,6 +320,8 @@ function UserBadge({ user }: Props) {
 | "This abstraction might be useful later" | Don't preserve speculative abstractions. If it's not used now, it's complexity without value. Remove it and re-add when needed. |
 | "The original author must have had a reason" | Maybe. Check git blame — apply Chesterton's Fence. But accumulated complexity often has no reason; it's just the residue of iteration under pressure. |
 | "I'll refactor while adding this feature" | Separate refactoring from feature work. Mixed changes are harder to review, revert, and understand in history. |
+| "The tests pass, so behavior is preserved" | Only for the lines the tests run. A happy-path test passed after a change that turned a rejected promise into a synchronous throw. Check coverage first. |
+| "It's just syntax" (`async`/`await`, `??` vs `\|\|`, a `Map` instead of an object) | Each has semantics: when errors surface, which values count as missing, what callers can read. Treat them as behavior changes. |
 
 ## Red Flags
 
@@ -315,12 +332,16 @@ function UserBadge({ user }: Props) {
 - Simplifying code you don't fully understand
 - Batching many simplifications into one large, hard-to-review commit
 - Refactoring code outside the scope of the current task without being asked
+- Simplifying lines no test executes, with no characterization tests added first
+- A "simplification" that removes `async`/`await`, swaps `||` for `??`, or changes a return type or shape
 
 ## Verification
 
 After completing a simplification pass:
 
+- [ ] The changed lines were covered by tests before the change (coverage checked, or characterization tests added first)
 - [ ] All existing tests pass without modification
+- [ ] Return values keep the same type and shape, and errors surface the same way (synchronous throw vs. rejected promise)
 - [ ] Build succeeds with no new warnings
 - [ ] Linter/formatter passes (no style regressions)
 - [ ] Each simplification is a reviewable, incremental change

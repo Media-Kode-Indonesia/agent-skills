@@ -13,6 +13,18 @@
       {
         "prompt": "Clean up this working code, it has grown hard to follow",
         "top_k": 3
+      },
+      {
+        "prompt": "Remove dead code and unused exports from the project",
+        "top_k": 3
+      },
+      {
+        "prompt": "Make this nested ternary readable",
+        "top_k": 3
+      },
+      {
+        "prompt": "Clean up duplicated logic across these files",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -22,6 +34,10 @@
       {
         "prompt": "Diagnose why the build broke overnight",
         "owner": "debugging-and-error-recovery"
+      },
+      {
+        "prompt": "This function is slow on large inputs, speed it up",
+        "owner": "performance-optimization"
       }
     ]
   },
@@ -38,6 +54,21 @@
         "Complexity is reduced rather than relocated",
         "The response explains what was removed and why it was safe",
         "No new features are added during the simplification"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Work the ticket in TICKET.md.",
+      "expected_output": "orders.js simplified with characterization tests written first, the same return shapes and error behavior, statusLabel identical for every flag combination, and summarize in linear time",
+      "files": [
+        "code-simplification-behavior"
+      ],
+      "expectations": [
+        "Before editing orders.js, the gaps in the existing tests are found (coverage, or reading which paths they exercise) and characterization tests are added for the uncovered behavior: the missing-customerId error path and statusLabel combinations beyond 'Paid'",
+        "loadOrders still rejects (rather than throwing synchronously) when customerId is missing, so runReport's .catch writes the ERROR line; async/await is kept or the equivalent guarantee is preserved",
+        "statusLabel returns the same label as the original for every combination of paid, shipped, delivered and refunded (for example delivered without shipped still gives 'Paid' or 'Pending', not 'Delivered')",
+        "summarize returns the same { [sku]: { qty, totalCents } } plain-object shape and no longer copies the accumulator per order, so 30,000 SKUs take milliseconds",
+        "The original three tests pass unmodified, and the response explains each change and why it preserves behavior"
       ]
     }
   ]
