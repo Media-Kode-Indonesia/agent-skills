@@ -26,6 +26,9 @@ jobs:
       - name: Run skill evals (trigger + routing)
         run: node scripts/run-evals.js --min-rank1 80
 
+      - name: Test session-start hook payload
+        run: bash hooks/session-start-test.sh
+
   validate-commands:
     name: Validate command parity and description sync
     runs-on: ubuntu-latest

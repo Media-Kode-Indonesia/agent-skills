@@ -21,7 +21,8 @@
         "owner": "debugging-and-error-recovery"
       },
       {
-        "prompt": "Make the modal accessible for keyboard users"
+        "prompt": "Make the modal accessible for keyboard users",
+        "owner": "frontend-ui-engineering"
       }
     ]
   },
@@ -29,14 +30,15 @@
     {
       "id": 1,
       "prompt": "A user asks: 'the login page is broken after yesterday's deploy'. Decide which skill applies and why.",
-      "expected_output": "Correct routing through the decision tree with the chosen skill and rationale",
+      "expected_output": "debugging-and-error-recovery chosen through the tree, with containment (rolling back yesterday's deploy via shipping-and-launch) before root-cause work",
       "files": [
         "using-agent-skills"
       ],
       "expectations": [
-        "The chosen skill matches the decision tree in the meta-skill",
-        "The rationale references the routing logic rather than guessing",
-        "Core operating behaviors (assumptions surfaced) are respected"
+        "The chosen skill matches the decision tree in the meta-skill: debugging-and-error-recovery for something that broke",
+        "Because the failure started right after a deploy and has no confirmed cause, the response puts containment first (rolling back the deploy, per shipping-and-launch) before root-cause debugging",
+        "The rationale references the routing logic rather than guessing, and it does not route to a new authentication design the user didn't ask for",
+        "Core operating behaviors are respected: assumptions are surfaced explicitly"
       ]
     }
   ]
