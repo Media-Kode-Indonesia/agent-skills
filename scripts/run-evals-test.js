@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
-const { materializeWorkspace } = require('./run-evals');
+const { materializeWorkspace, parseGraderReply } = require('./run-evals');
 
 const RUNNER = path.join(__dirname, 'run-evals.js');
 
@@ -60,12 +60,57 @@ function makeSandbox() {
   return root;
 }
 
-function run(root, args = []) {
+function run(root, args = [], env = process.env) {
   return spawnSync(process.execPath, [path.join(root, 'scripts', 'run-evals.js'), ...args], {
     cwd: root,
     encoding: 'utf8',
+    env,
   });
 }
+
+const GRADING = {
+  expectations: [{ text: 'The attached project is inspected', passed: true, evidence: 'Read context.txt' }],
+  summary: { passed: 1, failed: 0, total: 1, pass_rate: 1 },
+};
+
+// A stand-in `claude` on PATH. The executor call (--verbose) prints a trace;
+// each grader call is logged and answered with the next envelope in replies.
+function fakeClaude(root, replies) {
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  writeJson(path.join(bin, 'replies.json'), replies);
+  const script = path.join(bin, 'claude');
+  fs.writeFileSync(script, `#!/usr/bin/env node
+const fs = require('fs');
+const path = require('path');
+fs.readFileSync(0);
+const args = process.argv.slice(2);
+if (args.includes('--verbose')) {
+  process.stdout.write('{"type":"result","result":"done"}\\n');
+  process.exit(0);
+}
+const log = path.join(__dirname, 'grader-calls.json');
+const calls = fs.existsSync(log) ? JSON.parse(fs.readFileSync(log, 'utf8')) : [];
+calls.push(args);
+fs.writeFileSync(log, JSON.stringify(calls));
+const replies = JSON.parse(fs.readFileSync(path.join(__dirname, 'replies.json'), 'utf8'));
+process.stdout.write(replies[Math.min(calls.length, replies.length) - 1]);
+`);
+  fs.chmodSync(script, 0o755);
+  return {
+    env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` },
+    graderCalls: () => JSON.parse(fs.readFileSync(path.join(bin, 'grader-calls.json'), 'utf8')),
+  };
+}
+
+function behavioralSandbox() {
+  const root = makeSandbox();
+  writeSkill(root, 'alpha-skill', 'Handles alpha widgets. Use when changing alpha widgets.');
+  writeJson(path.join(root, 'evals', 'cases', 'alpha-skill.json'), completeCase('alpha-skill', 'change alpha widget'));
+  return root;
+}
+
+const envelope = (fields) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, ...fields });
 
 test('fails when a skill has no eval case file', () => {
   const root = makeSandbox();
@@ -233,4 +278,60 @@ test('materializes a git baseline and applies a working-tree patch', () => {
   } finally {
     fs.rmSync(workspace, { recursive: true, force: true });
   }
+});
+
+test('reads the grading from the structured output of a grader reply', () => {
+  assert.deepEqual(parseGraderReply(envelope({ result: '', structured_output: GRADING })), GRADING);
+});
+
+test('rejects grader replies without a valid structured grading', () => {
+  // The free-text result is never parsed, even when it holds valid JSON.
+  assert.equal(parseGraderReply(envelope({ result: JSON.stringify(GRADING) })), null);
+  assert.equal(parseGraderReply(envelope({ is_error: true, result: 'API Error: overloaded' })), null);
+  assert.equal(parseGraderReply(envelope({ structured_output: { expectations: [{ text: 'x' }] } })), null);
+  assert.equal(parseGraderReply('{"expectations":[] Correction: {"oops"'), null);
+});
+
+test('grades through --json-schema and keeps the execution trace', () => {
+  const root = behavioralSandbox();
+  const claude = fakeClaude(root, [envelope({ structured_output: GRADING })]);
+
+  const result = run(root, ['--behavioral', 'alpha-skill'], claude.env);
+
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const calls = claude.graderCalls();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].slice(0, 4), ['-p', '--output-format', 'json', '--json-schema']);
+  assert.deepEqual(JSON.parse(calls[0][4]).required, ['expectations', 'summary']);
+  const results = path.join(root, 'evals', 'results');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(results, 'alpha-skill.eval-1.grading.json'), 'utf8')), GRADING);
+  assert.match(fs.readFileSync(path.join(results, 'alpha-skill.eval-1.trace.jsonl'), 'utf8'), /"result":"done"/);
+});
+
+test('regrades once, then fails and drops the previous grading', () => {
+  const root = behavioralSandbox();
+  const results = path.join(root, 'evals', 'results');
+  writeJson(path.join(results, 'alpha-skill.eval-1.grading.json'), GRADING);
+  const claude = fakeClaude(root, [envelope({ is_error: true, result: 'API Error: overloaded' })]);
+
+  const result = run(root, ['--behavioral', 'alpha-skill'], claude.env);
+
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.equal(claude.graderCalls().length, 2);
+  assert.match(result.stdout, /no valid grading 2 times/);
+  assert.equal(fs.existsSync(path.join(results, 'alpha-skill.eval-1.grading.json')), false);
+  assert.match(fs.readFileSync(path.join(results, 'alpha-skill.eval-1.grading.raw.txt'), 'utf8'), /overloaded/);
+});
+
+test('passes when the regrade returns a valid grading', () => {
+  const root = behavioralSandbox();
+  const claude = fakeClaude(root, [
+    envelope({ is_error: true, result: 'API Error: overloaded' }),
+    envelope({ structured_output: GRADING }),
+  ]);
+
+  const result = run(root, ['--behavioral', 'alpha-skill'], claude.env);
+
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(claude.graderCalls().length, 2);
 });

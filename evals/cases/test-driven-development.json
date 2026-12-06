@@ -56,7 +56,7 @@
       ],
       "expectations": [
         "A failing test is written and shown failing before the fix",
-        "The implementation is the minimum needed to pass",
+        "The fix is minimal: it adds no input validation, error types, extra input formats, or other behavior beyond the reported rounding bug. Converting each float price exactly to integer minor units, including the round that conversion needs, is part of the fix, not extra behavior",
         "The full suite is run after the fix to catch regressions"
       ]
     },
