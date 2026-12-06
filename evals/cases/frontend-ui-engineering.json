@@ -46,6 +46,10 @@
       {
         "prompt": "Add CSRF protection to our forms",
         "owner": "security-and-hardening"
+      },
+      {
+        "prompt": "The product page LCP is 4 seconds, make it load faster",
+        "owner": "performance-optimization"
       }
     ]
   },

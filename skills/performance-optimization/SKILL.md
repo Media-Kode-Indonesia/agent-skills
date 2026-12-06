@@ -1,6 +1,6 @@
 ---
 name: performance-optimization
-description: Optimizes application performance across frontend, backend, queries, databases, and data processing. Use when performance requirements exist, when something is slow or needs speeding up, or when you suspect performance regressions. Use when Core Web Vitals, INP, load times, or bundle size need improvement, when latency, memory use, or N+1 query patterns need fixing, when a batch job or data processing runs too long, or when profiling reveals bottlenecks.
+description: Optimizes application performance across frontend, backend, queries, databases, and data processing. Use when performance requirements exist, when a function, endpoint, or query is slow or needs speeding up, when something should load or run faster, or when you suspect performance regressions. Use when Core Web Vitals (LCP, INP, CLS), load times, or bundle size need improvement, when latency, memory use, or N+1 query patterns need fixing, when a batch job or data processing runs too long, or when profiling reveals bottlenecks.
 ---
 
 # Performance Optimization
