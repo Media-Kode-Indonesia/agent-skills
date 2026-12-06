@@ -8,7 +8,10 @@ Quick reference for web application security. Use alongside the `security-and-ha
 - [Pre-Commit Checks](#pre-commit-checks)
 - [Authentication](#authentication)
 - [Authorization](#authorization)
+- [CSRF](#csrf)
 - [Input Validation](#input-validation)
+- [Server-Side Requests (SSRF)](#server-side-requests-ssrf)
+- [Inbound Webhooks](#inbound-webhooks)
 - [Security Headers](#security-headers)
 - [CORS Configuration](#cors-configuration)
 - [Data Protection](#data-protection)
@@ -27,20 +30,23 @@ Before reaching for controls, spend five minutes thinking like an attacker:
 - [ ] Trust boundaries mapped (requests, uploads, webhooks, third-party APIs, LLM output)
 - [ ] Assets named (credentials, PII, payment data, admin actions, money movement)
 - [ ] STRIDE run per boundary (Spoofing, Tampering, Repudiation, Info disclosure, DoS, Elevation)
-- [ ] Abuse cases written next to use cases ("how would I misuse this?")
+- [ ] Abuse cases written next to use cases ("how would I misuse this?"), each captured as a test that fails before the fix
+- [ ] Exploits, scanners, and load tests run only against local or explicitly authorized test environments
 
 ## Pre-Commit Checks
 
-- [ ] No secrets in code (`git diff --cached | grep -i "password\|secret\|api_key\|token"`)
-- [ ] `.gitignore` covers: `.env`, `.env.local`, `*.pem`, `*.key`
+- [ ] Secret scanner (gitleaks, trufflehog, or the Git host's push protection) runs in pre-commit and CI; `git diff --cached | grep -iE 'password|secret|api_key|token'` is only a quick manual check
+- [ ] `.gitignore` covers `.env*` (with `!.env.example`), `*.pem`, `*.key`; plain `.env` and `.env.*.local` patterns miss `.env.production`
 - [ ] `.env.example` uses placeholder values (not real secrets)
 
 ## Authentication
 
-- [ ] Passwords hashed with bcrypt (≥12 rounds), scrypt, or argon2
-- [ ] Session cookies: `httpOnly`, `secure`, `sameSite: 'lax'`
+- [ ] Passwords hashed with Argon2id (or scrypt); bcrypt (≥12 rounds) only for existing hashes, with input capped at 72 bytes, which bcrypt silently truncates
+- [ ] Session cookies: `httpOnly`, `secure`, `sameSite: 'lax'`; sessions kept in a shared store, not the default in-memory store
+- [ ] Session ID regenerated at login (prevents session fixation); logout destroys the session server-side
 - [ ] Session expiration configured (reasonable max-age)
-- [ ] Rate limiting on login endpoint (≤10 attempts per 15 minutes)
+- [ ] Rate limiting on login endpoint (≤10 attempts per 15 minutes), keyed on the real client IP (`trust proxy` set to the exact number of proxies, never `true`)
+- [ ] Failed logins also counted per account, answered with delays or step-up rather than a lockout an attacker can trigger
 - [ ] Password reset tokens: time-limited (≤1 hour), single-use
 - [ ] Account lockout after repeated failures (optional, with notification)
 - [ ] MFA supported for sensitive operations (optional but recommended)
@@ -48,23 +54,85 @@ Before reaching for controls, spend five minutes thinking like an attacker:
 ## Authorization
 
 - [ ] Every protected endpoint checks authentication
-- [ ] Every resource access checks ownership/role (prevents IDOR)
+- [ ] Every resource access checks ownership/role inside the query (prevents IDOR); someone else's and missing resources both return 404
+- [ ] Writes accept only allowlisted fields; request bodies never flow straight into create/update (prevents mass assignment)
 - [ ] Admin endpoints require admin role verification
 - [ ] API keys scoped to minimum necessary permissions
-- [ ] JWT tokens validated (signature, expiration, issuer)
+- [ ] JWT tokens validated: signature with a pinned algorithm list, expiration, issuer, and audience
+
+## CSRF
+
+For apps that authenticate with cookies:
+
+- [ ] No state changes on GET
+- [ ] State-changing requests rejected when `Sec-Fetch-Site` is not `same-origin`/`none`, or (older browsers) when `Origin` isn't the app's origin; or the framework's CSRF tokens are enabled
+- [ ] `SameSite=Lax` is not the only defense: it still sends cookies on top-level GETs and from sibling subdomains
 
 ## Input Validation
 
 - [ ] All user input validated at system boundaries (API routes, form handlers)
 - [ ] Validation uses allowlists (not denylists)
-- [ ] String lengths constrained (min/max)
+- [ ] String lengths constrained (min/max), checked after trimming
 - [ ] Numeric ranges validated
 - [ ] Email, URL, and date formats validated with proper libraries
-- [ ] File uploads: type restricted, size limited, content verified
-- [ ] SQL queries parameterized (no string concatenation)
+- [ ] File uploads: size limited in the parser while streaming, type checked from magic bytes (not the client's MIME type or name), stored under a generated name outside the web root, served with `nosniff` and `Content-Disposition: attachment` unless rendered inline; no SVG unless sanitized
+- [ ] SQL queries parameterized (no string concatenation); NoSQL inputs type-checked so operators like `$ne` can't reach the query
+- [ ] No shell: `execFile`/`spawn` with an argument array, never `exec` with interpolated input
+- [ ] File paths from input resolved and confirmed inside the intended folder (`path.relative`, not `startsWith`), or replaced by generated IDs
 - [ ] HTML output encoded (use framework auto-escaping)
 - [ ] URLs validated before redirect (prevent open redirect)
-- [ ] Server-side URL fetches allowlisted; private/reserved IPs blocked (prevent SSRF)
+- [ ] Server-side URL fetches allowlisted; private/reserved IPs blocked (prevent SSRF; see below)
+
+## Server-Side Requests (SSRF)
+
+The skill's `assertSafeUrl` checks the URL before the request, but `fetch` resolves DNS again when it connects, so a short-TTL record can rebind to an internal address in between. When destinations are customer-chosen or the surface is high-risk, also check the address actually dialed:
+
+```typescript
+import dns from 'node:dns';
+import ipaddr from 'ipaddr.js';
+import { Agent, fetch } from 'undici'; // undici's own fetch: the global fetch may reject another undici version's Agent
+
+const checkedAgent = new Agent({
+  connect: {
+    lookup(hostname, options, callback) {
+      dns.lookup(hostname, { ...options, all: true }, (err, addrs) => {
+        if (err) return callback(err);
+        if (addrs.some((a) => ipaddr.parse(a.address).range() !== 'unicast')) {
+          return callback(new Error('private/reserved IP'));
+        }
+        return options.all ? callback(null, addrs) : callback(null, addrs[0].address, addrs[0].family);
+      });
+    },
+  },
+});
+
+await fetch(await assertSafeUrl(url), { dispatcher: checkedAgent, redirect: 'error' });
+```
+
+- [ ] IP-literal URLs (`http://127.0.0.1/`, `http://2130706433/`) are rejected before the request: the connect hook is never called for them
+- [ ] Redirects are refused (`redirect: 'error'`) or each hop is re-validated
+- [ ] `request-filtering-agent` / `ssrf-req-filter` used only with `http.Agent` clients (axios, node-fetch), which the built-in `fetch` does not accept
+
+## Inbound Webhooks
+
+```typescript
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+app.post('/webhooks/billing', express.raw({ type: 'application/json' }), (req, res) => {
+  const ts = Number(req.get('x-signature-timestamp'));
+  const sig = Buffer.from(req.get('x-signature') ?? '', 'hex');
+  const expected = createHmac('sha256', process.env.WEBHOOK_SECRET!).update(`${ts}.`).update(req.body).digest();
+  const fresh = Math.abs(Date.now() / 1000 - ts) <= 300; // 5-minute replay window
+  if (!fresh || sig.length !== expected.length || !timingSafeEqual(sig, expected)) return res.sendStatus(401);
+  const event = JSON.parse(req.body.toString('utf8'));    // parse only the verified bytes
+  // ...process each event.id once: providers retry deliveries
+});
+```
+
+Header names are illustrative: follow the provider's scheme, or use its SDK helper (e.g., Stripe's `constructEvent`).
+
+- [ ] Signature verified over the raw body before parsing, compared in constant time
+- [ ] Timestamps outside a short window rejected (replay); event IDs deduplicated
 
 ## Security Headers
 
@@ -78,6 +146,8 @@ Referrer-Policy: strict-origin-when-cross-origin
 Permissions-Policy: camera=(), microphone=(), geolocation=()
 ```
 
+Verify on the deployed app with `curl -sI https://<app>`: the headers above should be present.
+
 ## CORS Configuration
 
 ```typescript
@@ -89,13 +159,16 @@ cors({
   allowedHeaders: ['Content-Type', 'Authorization'],
 })
 
-// NEVER use in production:
-cors({ origin: '*' })  // Allows any origin
+// NEVER on authenticated endpoints: any site can read responses with the user's cookies
+cors({ origin: true, credentials: true })                 // reflects every request Origin
+cors({ origin: /example\.com$/, credentials: true })      // also matches https://evil-example.com
 ```
+
+No CORS configuration at all is the safe default (browsers block cross-origin reads). `origin: '*'` suits only public, unauthenticated data; browsers refuse it with credentials. Never allowlist the `null` origin: sandboxed iframes send it.
 
 ## Data Protection
 
-- [ ] Sensitive fields excluded from API responses (`passwordHash`, `resetToken`, etc.)
+- [ ] API responses built from a field allowlist, so `passwordHash`, `resetToken`, and columns added later never leak
 - [ ] Sensitive data not logged (passwords, tokens, full CC numbers)
 - [ ] PII encrypted at rest (if required by regulation)
 - [ ] HTTPS for all external communication
@@ -113,6 +186,26 @@ First locate the **installation boundary**. If the package is matched by a paren
 | Yarn 1 | `yarn install --frozen-lockfile` | `yarn audit` |
 
 For an unlisted manager or version, consult its official documentation; do not substitute another manager's commands or newer defaults.
+
+### Triaging Audit Results
+
+```
+The native package-manager audit reports a vulnerability
+├── Severity: critical or high
+│   ├── Is the vulnerable code reachable in runtime, build, test, or deployment paths?
+│   │   ├── YES --> Fix immediately (update, patch, or replace the dependency)
+│   │   └── NO (confirmed unused across those paths) --> Fix soon, but not a blocker
+│   └── Is a fix available?
+│       ├── YES --> Update to the patched version
+│       └── NO --> Check for workarounds, consider replacing the dependency, or add to allowlist with a review date
+├── Severity: moderate
+│   ├── Reachable in production? --> Fix in the next release cycle
+│   └── Dev-only? --> Fix when convenient, track in backlog
+└── Severity: low
+    └── Track and fix during regular dependency updates
+```
+
+Key questions: is the vulnerable function actually called in your code path? Is the dependency runtime or dev-only? Is it exploitable in your deployment context (e.g., a server-side vulnerability in a client-only app)? When you defer a fix, document the reason and set a review date.
 
 ### Install-Script Gate
 
@@ -144,7 +237,7 @@ Authoritative checks: [npm install-scripts](https://docs.npmjs.com/cli/v11/comma
 - [ ] Exactly one authoritative lockfile per project/workspace root is committed and CI never rewrites it
 - [ ] Critical/high findings are triaged for reachability; deferrals have a reason and review date
 - [ ] Forced audit remediation (`npm audit fix --force` or equivalent) is never automatic; remediation diffs and changelogs are reviewed
-- [ ] Registry signatures/provenance are verified where the manager supports it
+- [ ] Registry signatures/provenance are verified where the manager supports it (`npm audit signatures`; `pnpm audit signatures` since pnpm 11.1)
 - [ ] Dependency lifecycle scripts are blocked before first execution and approved only through the pinned manager's native policy
 - [ ] New dependencies are reviewed for ownership, maintenance, release age, provenance, transitive graph, and typosquatting
 
@@ -266,18 +359,20 @@ res.status(500).json({
 
 ## OWASP Top 10 Quick Reference
 
+OWASP Top 10:2025. In the 2021 edition, SSRF was its own category (A10:2021); it is now part of A01.
+
 | # | Vulnerability | Prevention |
 |---|---|---|
-| 1 | Broken Access Control | Auth checks on every endpoint, ownership verification |
-| 2 | Cryptographic Failures | HTTPS, strong hashing, no secrets in code, crypto agility, hybrid PQC |
-| 3 | Injection | Parameterized queries, input validation |
-| 4 | Insecure Design | Threat modeling, spec-driven development |
-| 5 | Security Misconfiguration | Security headers, minimal permissions, audit deps |
-| 6 | Vulnerable Components | `npm audit`, keep deps updated, minimal deps |
-| 7 | Auth Failures | Strong passwords, rate limiting, session management |
-| 8 | Data Integrity Failures | Verify updates/dependencies, signed artifacts |
-| 9 | Logging Failures | Log security events, don't log secrets |
-| 10 | SSRF | Validate/allowlist URLs, restrict outbound requests |
+| A01 | Broken Access Control | Ownership checked inside the query, field allowlists, CSRF checks, SSRF allowlists |
+| A02 | Security Misconfiguration | Security headers, strict CORS, minimal permissions, no debug surfaces |
+| A03 | Software Supply Chain Failures | One lockfile, native audit triage, blocked install scripts, provenance checks |
+| A04 | Cryptographic Failures | HTTPS, Argon2id, no secrets in code, crypto agility, hybrid PQC |
+| A05 | Injection | Parameterized queries, typed input validation, no shell, output encoding |
+| A06 | Insecure Design | Threat modeling, abuse cases as tests, spec-driven development |
+| A07 | Authentication Failures | Rate limiting, session regeneration, MFA, pinned JWT algorithms |
+| A08 | Software or Data Integrity Failures | Signed artifacts and updates, verified webhooks |
+| A09 | Security Logging & Alerting Failures | Log and alert on security events; never log secrets |
+| A10 | Mishandling of Exceptional Conditions | Fail closed, generic error responses, no stack traces to users |
 
 ## OWASP Top 10 for LLMs Quick Reference
 
