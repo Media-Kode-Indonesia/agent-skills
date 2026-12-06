@@ -1,0 +1,1 @@
+This branch replaces `config.json` with environment variables, read in `src/config.js`. `config.example.json` and the JSON loader were removed. The code and tests are done; the documentation has not been touched.

@@ -1,6 +1,6 @@
 ---
 name: documentation-and-adrs
-description: Records decisions and documentation. Use when making architectural decisions, changing public APIs, shipping features, or when you need to record context that future engineers and agents will need to understand the codebase.
+description: Records decisions and documentation. Use when making architectural decisions or writing, updating, or superseding an ADR, and when you need to record why a choice was made. Use when changing public APIs, shipping features, or recording context that future engineers and agents will need. Use when a README, quick start, or other documentation is out of date, broken, or has broken links.
 ---
 
 # Documentation and ADRs
@@ -20,6 +20,12 @@ Document decisions, not just code. The most valuable documentation captures the 
 
 **When NOT to use:** Don't document obvious code. Don't add comments that restate what the code already says. Don't write docs for throwaway prototypes.
 
+**Related skills:**
+- Changelogs and release notes → `git-workflow-and-versioning`
+- Designing the API contract itself → `api-and-interface-design`
+- Rules files for agents (`CLAUDE.md`, `AGENTS.md`) → `context-engineering`
+- Specs for work not yet built → `spec-driven-development`
+
 ## Architecture Decision Records (ADRs)
 
 ADRs capture the reasoning behind significant technical decisions. They're the highest-value documentation you can write.
@@ -35,13 +41,13 @@ ADRs capture the reasoning behind significant technical decisions. They're the h
 
 ### ADR Template
 
-Store ADRs in `docs/decisions/` with sequential numbering:
+Store ADRs in `docs/decisions/` with sequential numbering. Keep an index (`docs/decisions/README.md`) listing each ADR with its status, and link it from the rules file so agents find it. Two branches can pick the same next number; check the number against `main` before merging.
 
 ```markdown
 # ADR-001: Use PostgreSQL for primary database
 
 ## Status
-Accepted | Superseded by ADR-XXX | Deprecated
+Proposed | Accepted | Superseded by ADR-XXX | Deprecated
 
 ## Date
 2025-01-15
@@ -65,8 +71,8 @@ Use PostgreSQL with Prisma ORM.
 
 ### SQLite
 - Pros: Zero configuration, embedded, fast for reads
-- Cons: Limited concurrent write support, no managed hosting for production
-- Rejected: Not suitable for multi-user web application in production
+- Cons: One writer at a time; running several app instances would need a replicated SQLite service (Turso, Cloudflare D1, LiteFS), which the team has not operated
+- Rejected: Higher operational risk for a multi-instance web application
 
 ### MySQL
 - Pros: Mature, widely supported
@@ -87,7 +93,8 @@ PROPOSED → ACCEPTED → (SUPERSEDED or DEPRECATED)
 ```
 
 - **Don't delete old ADRs.** They capture historical context.
-- When a decision changes, write a new ADR that references and supersedes the old one.
+- When a decision changes, write a new ADR that references and supersedes the old one, and change only the old ADR's status line.
+- **Write for the reader years later.** An ADR is a record of a moment, so pin the moment: absolute dates and version numbers ("PostgreSQL 17", "as of 2025-01"), not "currently", "the latest version", or "the new service".
 
 ## Inline Documentation
 
@@ -187,6 +194,15 @@ paths:
           description: Validation error
 ```
 
+## Keep Docs True
+
+Documentation that is wrong is worse than none: agents and new engineers follow it exactly.
+
+- **Update docs in the same PR as the behavior.** When a change renames a command, a setting, a port, or a file, search the whole repository for the old name (`grep -rn "config.json" --include=*.md .`), not just the README.
+- **Describe the current state in the present tense.** "Settings come from environment variables", not "We now use environment variables instead of config.json". Words like *new*, *now*, *recently*, and *no longer* date a document; the history belongs in ADRs, the changelog, and commit messages.
+- **Run what you document.** Follow the Quick Start yourself from a fresh clone or a clean shell, and fix every step that fails. Commands must match the scripts in `package.json` (or the Makefile), and ports and file names must match the code.
+- **Check links.** Install `remark-cli` and `remark-validate-links` as dev dependencies and run `npx remark --use remark-validate-links --no-stdout --frail .`: in a run it reported a missing file and a missing `#heading` anchor, and exited 1. It needs a Git repository with an `origin` remote, or `repository: false` in its settings.
+
 ## README Structure
 
 Every project should have a README that covers:
@@ -220,28 +236,13 @@ How to contribute, coding standards, PR process.
 
 ## Changelog Maintenance
 
-For shipped features:
-
-```markdown
-# Changelog
-
-## [1.2.0] - 2025-01-20
-### Added
-- Task sharing: users can share tasks with team members (#123)
-- Email notifications for task assignments (#124)
-
-### Fixed
-- Duplicate tasks appearing when rapidly clicking create button (#125)
-
-### Changed
-- Task list now loads 50 items per page (was 20) for better UX (#126)
-```
+Keep the changelog for consumers, written with each change under an `Unreleased` heading. The format, versioning, and release steps are in `git-workflow-and-versioning`.
 
 ## Documentation for Agents
 
 Special consideration for AI agent context:
 
-- **CLAUDE.md / rules files** — Document project conventions so agents follow them
+- **CLAUDE.md / rules files** — Document project conventions so agents follow them (`context-engineering`)
 - **Spec files** — Keep specs updated so agents build the right thing
 - **ADRs** — Help agents understand why past decisions were made (prevents re-deciding)
 - **Inline gotchas** — Prevent agents from falling into known traps
@@ -255,6 +256,8 @@ Special consideration for AI agent context:
 | "Nobody reads docs" | Agents do. Future engineers do. Your 3-months-later self does. |
 | "ADRs are overhead" | A 10-minute ADR prevents a 2-hour debate about the same decision six months later. |
 | "Comments get outdated" | Comments on *why* are stable. Comments on *what* get outdated — that's why you only write the former. |
+| "I'll update the docs in a follow-up PR" | Until then the docs are wrong, and agents act on them. Update them in the same PR. |
+| "The README was right when I wrote it" | Run the Quick Start again after changing commands, settings, or ports. |
 
 ## Red Flags
 
@@ -265,6 +268,9 @@ Special consideration for AI agent context:
 - TODO comments that have been there for weeks
 - No ADRs in a project with significant architectural choices
 - Documentation that restates the code instead of explaining intent
+- A Quick Start that names a script, file, or port the code doesn't have
+- A renamed setting or file still mentioned somewhere in the docs
+- Docs that narrate history ("we now use…", "the new…") instead of stating how things work
 
 ## Verification
 
@@ -272,6 +278,9 @@ After documenting:
 
 - [ ] ADRs exist for all significant architectural decisions
 - [ ] README covers quick start, commands, and architecture overview
+- [ ] The Quick Start was run from a clean state and every step worked
+- [ ] A search for every renamed command, setting, or file finds no stale references in the docs
+- [ ] Local links and anchors were checked
 - [ ] API functions have parameter and return type documentation
 - [ ] Known gotchas are documented inline where they matter
 - [ ] No commented-out code remains
