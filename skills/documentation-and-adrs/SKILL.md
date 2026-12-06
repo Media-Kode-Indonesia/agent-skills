@@ -213,8 +213,36 @@ Documentation that is wrong is worse than none: agents and new engineers follow 
 
 - **Update docs in the same PR as the behavior.** When a change renames a command, a setting, a port, or a file, search the whole repository for the old name (`grep -rn "config.json" --include=*.md .`), not just the README.
 - **Describe the current state in the present tense.** "Settings come from environment variables", not "We now use environment variables instead of config.json". Words like *new*, *now*, *recently*, and *no longer* date a document; the history belongs in ADRs, the changelog, and commit messages.
-- **Run what you document.** Follow the Quick Start yourself from a fresh clone or a clean shell, and fix every step that fails. Commands must match the scripts in `package.json` (or the Makefile), and ports and file names must match the code.
+- **Run what you document,** as written and the way a newcomer would (next section). Commands must match the scripts in `package.json` (or the Makefile), and ports and file names must match the code.
 - **Check links.** Install `remark-cli` and `remark-validate-links` as dev dependencies and run `npx remark --use remark-validate-links --no-stdout --frail .`: in a run it reported a missing file and a missing `#heading` anchor, and exited 1. It needs a Git repository with an `origin` remote, or `repository: false` in its settings.
+
+### Run the Quick Start as a Newcomer
+
+Running commands you believe are equivalent tests your version, not the doc. A newcomer has a fresh clone, a shell without your variables, and the steps as written. Once the docs are written, reproduce that:
+
+1. **Copy what a fresh clone would have.** Include your uncommitted changes and leave out ignored files such as `node_modules`, `.env`, or a local `config.json`. A temporary index does this and leaves your real one untouched; if the change is committed, `git clone --quiet . "$dir"` does the same.
+   ```bash
+   dir=$(mktemp -d)
+   GIT_INDEX_FILE="$dir.index" git add -A && GIT_INDEX_FILE="$dir.index" git checkout-index -a --prefix="$dir/" && rm "$dir.index"
+   ```
+2. **Paste the steps verbatim into one script** and run it in the copy with none of your shell's variables. `-x` echoes each command, and `-e` stops at the first failure.
+   ```bash
+   cd "$dir" && env -i HOME="$HOME" PATH="$PATH" bash -ex <<'EOF'
+   npm install
+   export DATABASE_URL=postgres://user:pass@localhost:5432/tasks
+   timeout 10 npm start &
+   sleep 2
+   curl -s http://localhost:3000
+   EOF
+   ```
+   - **Run every step,** including one that looks like a no-op, such as `npm install` in a project with no dependencies.
+   - **A step that opens a browser** becomes a `curl` of the same URL.
+   - **A step that starts a server** runs under `timeout` (`gtimeout` from coreutils on macOS), which stops the server's whole process group. `kill $!` stops only `npm`, and the server keeps holding the port.
+3. **Fix the docs where a step fails,** then run the script again in a new copy.
+4. **Report what you ran.**
+   - "Ran Quick Start steps 1–3 verbatim in a clean copy; checked step 4 with curl" is a report.
+   - "I followed the Quick Start" is not, if a step was skipped, rewritten, or run in your working tree.
+   - Name any step you can't run here, such as one that needs a cloud account, and say why.
 
 ## README Structure
 
@@ -271,6 +299,7 @@ Special consideration for AI agent context:
 | "Comments get outdated" | Comments on *why* are stable. Comments on *what* get outdated — that's why you only write the former. |
 | "The ADR has a Date field, so 'currently' is clear" | The date is at the top; a sentence quoted in a review or found by search arrives without it. Pin it in the sentence. |
 | "I'll update the docs in a follow-up PR" | Until then the docs are wrong, and agents act on them. Update them in the same PR. |
+| "That step is a no-op here, and I ran the same commands inline" | Then the doc's steps were never run. A newcomer runs them as written; so do you. |
 | "The README was right when I wrote it" | Run the Quick Start again after changing commands, settings, or ports. |
 
 ## Red Flags
@@ -283,6 +312,7 @@ Special consideration for AI agent context:
 - No ADRs in a project with significant architectural choices
 - Documentation that restates the code instead of explaining intent
 - A Quick Start that names a script, file, or port the code doesn't have
+- A report that says the Quick Start was followed when a step was skipped, rewritten, or run in the working tree
 - A renamed setting or file still mentioned somewhere in the docs
 - Docs that narrate history ("we now use…", "the new…") instead of stating how things work
 - An ADR that says "currently", "today", or "the existing system" without saying when
@@ -294,7 +324,7 @@ After documenting:
 - [ ] ADRs exist for all significant architectural decisions
 - [ ] Each new or changed ADR was searched for words that point at the time of writing (`current`, `now`, `today`, `new`, `latest`, `existing`). Each hit that does is pinned to a date or version, or reworded to name the thing.
 - [ ] README covers quick start, commands, and architecture overview
-- [ ] The Quick Start was run from a clean state and every step worked
+- [ ] The Quick Start ran as written, every step, in a clean copy with none of your shell's variables, and every step worked. The report names any step not run and why.
 - [ ] A search for every renamed command, setting, or file finds no stale references in the docs
 - [ ] Local links and anchors were checked
 - [ ] API functions have parameter and return type documentation
