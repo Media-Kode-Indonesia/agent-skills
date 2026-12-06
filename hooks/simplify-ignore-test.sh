@@ -255,7 +255,7 @@ warning_out=$(echo 'NOT_JSON{{{' | CLAUDE_PROJECT_DIR="$TMPDIR" bash hooks/simpl
 assert_eq "warning on bad JSON" "1" "$(printf '%s' "$warning_out" | grep -c 'Warning.*failed to parse')"
 
 # ── Round trip through the real hook ─────────────────────────────────────
-# Tests 1-9 call filter_file directly. Tests 11-16 run the hook the way
+# Tests 1-9 call filter_file directly. Tests 11-17 run the hook the way
 # Claude Code does: JSON on stdin, cache under $CLAUDE_PROJECT_DIR.
 PROJECT="$TMPDIR/project"
 mkdir -p "$PROJECT"
@@ -394,6 +394,31 @@ rm -f "$F"
 run_hook Stop
 assert_same_file "original saved as .recovered" "$TMPDIR/gone.orig" "$F.recovered"
 assert_eq "warning names the recovered file" "1" "$(grep -c "Recovered original to $F.recovered" "$HOOK_ERR")"
+
+# ── Test 17: &, backslashes and glob characters in a block ───────────────
+# Bash 5.2 turns on patsub_replacement by default: in ${line//pat/$repl}, an
+# & in $repl becomes the matched text and backslashes are consumed. Without
+# the hook's shopt -u, this block came back mangled after Edit.
+printf '\nTest 17: Block with &, backslashes and glob characters survives Edit\n'
+
+F="$PROJECT/special.c"
+cat > "$F" <<'EOF'
+int a = 1;
+/* simplify-ignore-start: bitmask & regex */
+if (x && y) { m = v & 0xff; }
+path = "C:\\new\\tmp"; re = "[a-z]*\\d?";
+/* simplify-ignore-end */
+int b = 2;
+EOF
+cp "$F" "$TMPDIR/special.orig"
+
+run_hook Read "$F"
+model_edit "$F" 's/int b = 2;/int b = 3;/'
+run_hook Edit "$F"
+assert_eq "no fuzzy-match fallback" "0" "$(grep -c 'fuzzy match' "$HOOK_ERR")"
+run_hook Stop
+sed 's/int b = 2;/int b = 3;/' "$TMPDIR/special.orig" > "$TMPDIR/special.expected"
+assert_same_file "block restored byte for byte" "$TMPDIR/special.expected" "$F"
 
 # ── Summary ──────────────────────────────────────────────────────────────
 printf '\n══════════════════════════════════════════\n'

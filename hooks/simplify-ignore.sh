@@ -13,6 +13,12 @@
 
 set -euo pipefail
 
+# Bash 5.2+ turns on patsub_replacement by default: an & in the replacement of
+# ${var//pattern/replacement} expands to the matched text, and backslashes in
+# it are consumed. Protected blocks are spliced back in that way, so code like
+# `a && b` or "C:\\dir" came back mangled. Older Bash lacks the option.
+shopt -u patsub_replacement 2>/dev/null || true
+
 if ! command -v jq >/dev/null 2>&1; then
   printf '%s\n' "error: missing jq" >&2; exit 1
 fi
