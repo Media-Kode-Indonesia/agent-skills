@@ -111,9 +111,13 @@ Your job is surgical precision, not unsolicited renovation.
 
 ### 6. Verify, Don't Assume
 
-Every skill includes a verification step. A task is not complete until verification passes. "Seems right" is never sufficient — there must be evidence (passing tests, build output, runtime data).
+A task is not complete until its verification passes, and a claim is not true until you have seen the evidence in this session. Before saying anything is done, fixed, or passing:
 
-Per-skill verification is the local check. The project-wide bar that applies to *every* change, regardless of which skill is active, is the Definition of Done: tests pass, no regressions, behavior verified at runtime, docs updated. See `references/definition-of-done.md`. It complements each task's acceptance criteria rather than replacing them.
+1. Name the check that proves it: the test suite, the build, a request against the running app.
+2. Run it fresh, after your last edit, and read the whole output: exit code, failure count, warnings.
+3. Report the result with that evidence. If it failed, say what failed.
+
+"Should work now", "looks correct", and a subagent's report of success are not evidence: read the diff and rerun the check yourself. The project-wide bar for every change is the Definition of Done (`references/definition-of-done.md`), which also lists what proves each common claim.
 
 ## Skill Rules
 

@@ -58,6 +58,22 @@ The depth behind these items lives in `code-review-and-quality` (the five-axis r
 
 Tailor the list to the project once, then reuse it unchanged. A Definition of Done that is renegotiated every sprint is not a Definition of Done.
 
+## Evidence for Common Claims
+
+"Done" is a claim, and each claim has its own proof. Run the check after your last edit, read its output, and report the result rather than your expectation of it.
+
+| Claim | Evidence that proves it | Not evidence |
+|---|---|---|
+| Tests pass | The full suite, run after the last edit, reporting 0 failures | An earlier run, one file, "should pass" |
+| Build succeeds | The build command exits 0 | Lint or typecheck passing |
+| Bug fixed | The original reproduction now behaves correctly | The code changed; a new test that never failed |
+| Regression test works | It fails with the fix reverted and passes with it restored | It passes once |
+| Feature works | Exercised at runtime: the request, the page, the CLI call | Unit tests alone for UI or integration behavior |
+| Delegated work is complete | The diff shows the change, and you reran the checks | The subagent's or tool's summary |
+| Requirements met | Each acceptance criterion checked one by one | Tests passing |
+
+Hedged wording ("should", "probably", "seems to") or a celebration ("Done!", "Perfect!") before a check has run marks an unverified claim. Replace it with the result of running the check, failures included.
+
 ## Red Flags
 
 - "It's done, I just haven't run it yet": unverified work is not done.
@@ -65,3 +81,4 @@ Tailor the list to the project once, then reuse it unchanged. A Definition of Do
 - A different bar applied depending on deadline pressure.
 - Acceptance criteria treated as the whole bar, with no standing quality floor.
 - "Done" declared before human review on changes that need it.
+- A subagent's "success" relayed as fact without reading its diff or rerunning its checks.
