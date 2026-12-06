@@ -70,7 +70,7 @@ WHY THIS MATTERS: a race here corrupts user data and is
                   hard to detect in QA.
 ```
 
-If you can't write the claim that compactly, you have a vibe, not a decision. Surface it before scrutinizing it.
+If you can't write the claim that compactly, you have a vibe, not a decision. Surface it before scrutinizing it. Write the CLAIM block into your output, not only into your reasoning: the user checks your verdict against it, and having it written down is how you know exactly what to keep out of the reviewer's prompt.
 
 ### Step 2: EXTRACT — Smallest reviewable unit
 
@@ -111,6 +111,8 @@ Put in the CONTRACT what the environment does, not only what the code should do:
 
 **Pass ARTIFACT + CONTRACT only. Do NOT pass the CLAIM.** Handing the reviewer your conclusion biases it toward agreement. The reviewer must independently determine whether the artifact satisfies the contract.
 
+A reviewer with file tools reads more than you hand it. Given only the repository path, a subagent in a run opened `PR.md` and read the author's "idempotent, ready to merge" before reviewing. Paste the artifact into the prompt, and name the files the reviewer may read and the ones it must not: the PR description, commit messages, and any note that states the claim.
+
 In Claude Code, the role-based reviewers in `agents/` start with isolated context by design and are usable here — see `agents/` for the roster and per-domain match.
 
 **The adversarial prompt above takes precedence over the persona's default response shape.** Personas like `code-reviewer` are written to produce balanced verdicts with both strengths and weaknesses; doubt-driven needs issues-only output. Paste the adversarial prompt verbatim into the invocation so it overrides the persona's default. If a persona's response shape can't be overridden cleanly, fall back to a generic subagent with the adversarial prompt.
@@ -123,11 +125,13 @@ A single-model reviewer shares blind spots with the original author — a colder
 
 **Step 1: Ask the user**
 
-After the single-model review in Step 3 above, but before RECONCILE, pause and ask:
+After the single-model review in Step 3 above, ask:
 
 > *"Single-model review complete. Want a cross-model second opinion? Options: Gemini CLI, Codex CLI, manual external review (you paste it elsewhere), or skip."*
 
 This question is mandatory in every interactive doubt cycle — even on artifacts that feel low-stakes. The user — not the agent — decides whether the cost is worth it. The agent's job is to surface the choice.
+
+**The question never holds up the loop.** When the user is going back and forth with you about the artifact, ask before RECONCILE and wait for the answer. When the request asks for a finished result ("check this before we merge", "fix what you find"), or you can't tell whether anyone will answer mid-task, don't end your turn on the question. Run RECONCILE and STOP on the single-model findings: fix what is actionable, test the fix, and classify the rest. Then put the offer at the top of your report, where a yes becomes one more cycle. In three runs, agents that stopped to ask left a demonstrated double-credit race unfixed and untested, with the findings unclassified.
 
 **Step 2: If the user picks a CLI — verify, then invoke**
 
@@ -229,6 +233,7 @@ If 3 cycles is "obviously insufficient" because the artifact is large: the artif
 - Doubting only after committing — that's `/review`, not doubt-driven development
 - Hardcoding an external CLI invocation without confirming with the user that the tool exists, is configured, and accepts that exact syntax
 - **Silently skipping cross-model in an interactive doubt cycle.** Even when not recommending it, the offer must be visible. Skipping is fine; silent skipping is not.
+- Ending your turn on the cross-model question while a demonstrated finding is still unfixed and the rest are unclassified
 - Falling back silently when an external CLI errors or is missing — surface the failure and let the user redirect
 - Stripping the contract from the reviewer's input
 - Passing the CLAIM to the reviewer (biases toward agreement)
@@ -247,12 +252,13 @@ If 3 cycles is "obviously insufficient" because the artifact is large: the artif
 
 After applying doubt-driven development:
 
-- [ ] Every non-trivial decision (per the definition above) was named explicitly as a CLAIM before standing
+- [ ] Every non-trivial decision (per the definition above) was named explicitly as a CLAIM before standing, and the CLAIM block appears in the output
 - [ ] At least one fresh-context review per non-trivial artifact (a failing test produced by TDD's RED step satisfies this for behavioral claims, per Interaction with Other Skills)
-- [ ] The reviewer received ARTIFACT + CONTRACT — NOT the CLAIM, NOT your reasoning
+- [ ] The reviewer received ARTIFACT + CONTRACT — NOT the CLAIM, NOT your reasoning, and no file that states them
 - [ ] The reviewer's prompt was adversarial ("find issues"), not validating ("is it good")
 - [ ] Findings were classified against the artifact text (not rubber-stamped) using the precedence: contract misread / actionable / trade-off / noise
 - [ ] A stop condition was met (trivial findings, 3 cycles, or user override)
-- [ ] In interactive mode, cross-model was **explicitly offered** to the user (regardless of artifact stakes) and the response was acknowledged in the output
+- [ ] In interactive mode, cross-model was **explicitly offered** to the user (regardless of artifact stakes): before RECONCILE in a back-and-forth, or at the top of the report when the request asked for a finished result. Either way, the response was acknowledged in the output
+- [ ] Actionable findings were fixed and tested within the loop, not left waiting on the cross-model answer
 - [ ] In non-interactive mode, cross-model was skipped and the skip was announced
 - [ ] Any external CLI invocation was preceded by a PATH check, a working-binary test, syntax confirmation with the user, and explicit authorization to run
