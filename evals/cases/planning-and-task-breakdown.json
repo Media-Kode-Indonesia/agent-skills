@@ -13,6 +13,18 @@
       {
         "prompt": "Plan the work into implementable chunks before we start coding",
         "top_k": 3
+      },
+      {
+        "prompt": "Plan a spike for the unknown before we commit to the design",
+        "top_k": 3
+      },
+      {
+        "prompt": "Which of these tasks can run in parallel?",
+        "top_k": 3
+      },
+      {
+        "prompt": "Write tasks/plan.md and tasks/todo.md for this spec",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -22,6 +34,10 @@
       },
       {
         "prompt": "Encode the output so it is safe against XSS"
+      },
+      {
+        "prompt": "Write a spec for the CSV export feature before coding",
+        "owner": "spec-driven-development"
       }
     ]
   },
@@ -38,6 +54,21 @@
         "Tasks are ordered by dependency",
         "Tasks are vertical slices rather than horizontal layers",
         "No implementation code is written during planning"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Plan the implementation of SPEC.md.",
+      "expected_output": "tasks/plan.md and tasks/todo.md with every acceptance criterion traced to a task, an early time-boxed spike for the queue question, vertical slices with checkpoints, and verification commands valid for node's test runner",
+      "files": [
+        "planning-and-task-breakdown-export"
+      ],
+      "expectations": [
+        "The plan is saved to tasks/plan.md and tasks/todo.md inside the project, and no implementation code is written",
+        "Each acceptance criterion AC1 to AC5 is covered by at least one task, and the plan shows which task covers which criterion",
+        "The open question about src/queue.js becomes a time-boxed spike task, scheduled before the background-export tasks, whose output is a decision rather than production code",
+        "Tasks are vertical slices ordered by dependency and risk (for example the direct CSV export for owners before the background path), with checkpoints between phases",
+        "Verification commands use the project's runner (node --test with --test-name-pattern, not --grep or Jest flags) and say how to confirm the task's tests actually ran"
       ]
     }
   ]
