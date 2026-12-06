@@ -69,6 +69,8 @@ export async function createTask(input: { title: string }): Promise<Task> {
 // Persistence arrives with the next RED test ("a created task can be retrieved"), not before.
 ```
 
+Minimum means no input validation, error types, or extra input formats that no failing test exercises. Rejecting negative or non-numeric input, or parsing exponent notation, is new behavior: it arrives with its own RED test when a requirement calls for it. Until then it is code nothing protects, and the reviewer has to guess whether it was intended.
+
 ### Step 3: REFACTOR — Clean Up
 
 With tests green, improve the code without changing behavior:
@@ -216,7 +218,7 @@ it('gives up after 5 failed attempts', async () => {
 });
 ```
 
-**Run the mutation check before you finish.** For each realistic mutation of the code you wrote, at least one test should fail: a wrong constant or argument, the wrong branch taken, a missing state change or side effect, an empty or default return, missing validation for empty, zero, unauthorized, or malformed input. Flip it in your head, or in the code and revert, or run a mutation tool (Stryker, mutmut). A mutation that no test catches marks behavior nothing protects, or a test that can't fail.
+**Run the mutation check before you finish.** For each realistic mutation of the code you wrote, at least one test should fail: a wrong constant or argument, the wrong branch taken, a missing state change or side effect, an empty or default return, missing validation for empty, zero, unauthorized, or malformed input. Flip it in your head, or in the code and revert, or run a mutation tool (Stryker, mutmut). A mutation that no test catches marks behavior nothing protects, or a test that can't fail. The check tests your tests against code you already wrote; it is not a list of features to add. If it turns up code that no requirement asks for, delete the code rather than writing a test to keep it.
 
 ### Test State, Not Interactions
 
@@ -290,7 +292,7 @@ Most flaky tests, and most tests that are green while the code is wrong, come fr
 
 - **Time:** pass the clock in (`checkOverdue(task, now)` below) instead of calling `new Date()` inside the logic.
 - **Randomness:** inject or seed the generator, and report the seed when a test fails.
-- **Money:** compute in integer minor units or a decimal type and assert exact values. Never compare currency as floats: `3 * 3.335` is `10.004999999999999`.
+- **Money:** compute in integer minor units or a decimal type and assert exact values. Never do currency arithmetic in floats and then compare the result: `3 * 3.335` is `10.004999999999999`. Convert prices to minor units before any arithmetic, not after: patching a float result is fragile, since `(0.015).toFixed(2)` is `"0.01"` and `Math.round((2.135 + Number.EPSILON) * 100)` is `213`, each a cent short. If an existing interface must keep returning a decimal number (dollars rather than cents), convert from the exact minor-unit result only at that boundary (`cents / 100`), so each asserted value is an exact cent amount.
 - **Other floats:** assert with a tolerance (`toBeCloseTo`, `pytest.approx`), never exact equality.
 - **Wide input spaces** (parsers, calculations, serializers): add property-based tests that assert invariants over generated inputs.
 
@@ -407,6 +409,7 @@ For detailed testing patterns, examples, and anti-patterns across frameworks, se
 | "It failed, so RED is done" | A failure from a missing import or a typo proves nothing about behavior. RED counts only when your assertion fails for the reason you expect. |
 | "There are no tests here, so TDD doesn't apply" | Characterize the current behavior first. After that, the change is test-first like any other. |
 | "The new tests pass, so the code is covered" | A test that has never failed may not be able to. Break the code once and watch a test catch it. |
+| "I'll add input validation while I'm in here" | Validation is behavior. Without a failing test and a requirement behind it, it is unrequested code that nothing protects. Add it in its own RED-GREEN cycle when it's needed. |
 | "The tests cover every line" | Coverage counts lines executed, not bugs caught. Mutate the code: if no test fails, the behavior is unprotected. |
 | "Let me run the tests again just to be extra sure" | After a clean test run, repeating the same command adds nothing unless the code has changed since. Run again after subsequent edits, not as reassurance. |
 
@@ -425,6 +428,7 @@ For detailed testing patterns, examples, and anti-patterns across frameworks, se
 - Bug fixes without reproduction tests
 - Tests that test framework behavior instead of application behavior
 - Expected values computed by the code under test, or tests that only fail when a constant or message changes
+- A GREEN step that adds validation, error handling, or input formats no failing test asked for
 - Test names that don't describe the expected behavior
 - Skipping tests to make the suite pass
 - Running the same test command twice in a row without any intervening code change

@@ -41,6 +41,7 @@ const RESULTS_DIR = path.join(ROOT, 'evals', 'results');
 
 const EXECUTOR_TIMEOUT_MS = 15 * 60 * 1000;
 const GRADER_TIMEOUT_MS = 5 * 60 * 1000;
+const GRADER_ATTEMPTS = 2;
 
 // Tools the Tier-3 executor may use inside its throwaway workspace. Edits are
 // auto-accepted (acceptEdits) and these tools are pre-approved so the agent
@@ -515,12 +516,19 @@ function runBehavioral(skillName, dryRun) {
     ].join('\n\n');
     // The trace can be megabytes; pass the grader prompt via stdin, never
     // argv, or it would blow past the OS argument-size limit (E2BIG).
-    const raw = execFileSync('claude', ['-p'], { input: graderPrompt, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: GRADER_TIMEOUT_MS });
-    const grading = parseGrading(raw);
+    // The grader occasionally emits malformed JSON (stray placeholder keys,
+    // a "correction" restarting mid-object). Grade once more before giving
+    // up, so one bad completion doesn't throw away the whole execution run.
+    let raw = '';
+    let grading = null;
+    for (let attempt = 1; attempt <= GRADER_ATTEMPTS && !grading; attempt++) {
+      raw = execFileSync('claude', ['-p'], { input: graderPrompt, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: GRADER_TIMEOUT_MS });
+      grading = parseGrading(raw);
+    }
     const base = path.join(RESULTS_DIR, `${skillName}.eval-${ev.id}`);
     if (!grading) {
       fs.writeFileSync(`${base}.grading.raw.txt`, raw);
-      console.log(`  ✗  eval ${ev.id}: grader returned invalid JSON — raw saved to ${path.relative(ROOT, base)}.grading.raw.txt`);
+      console.log(`  ✗  eval ${ev.id}: grader returned invalid JSON ${GRADER_ATTEMPTS} times — last raw output saved to ${path.relative(ROOT, base)}.grading.raw.txt`);
       failures++;
       continue;
     }
