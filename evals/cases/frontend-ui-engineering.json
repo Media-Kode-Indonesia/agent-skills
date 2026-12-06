@@ -21,6 +21,18 @@
       {
         "prompt": "Rework the profile page into reusable components with proper state management",
         "top_k": 3
+      },
+      {
+        "prompt": "The icon buttons have no labels for screen readers",
+        "top_k": 3
+      },
+      {
+        "prompt": "Add loading skeletons and empty states to the task list",
+        "top_k": 3
+      },
+      {
+        "prompt": "Increase the tap target size of the toolbar buttons",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -30,6 +42,10 @@
       },
       {
         "prompt": "Tag and publish the release"
+      },
+      {
+        "prompt": "Add CSRF protection to our forms",
+        "owner": "security-and-hardening"
       }
     ]
   },
@@ -45,6 +61,23 @@
         "Keyboard interaction and focus management are implemented, not just mouse clicks",
         "ARIA roles or semantic elements are used correctly",
         "Component state is managed deliberately rather than ad hoc"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Fix the accessibility tickets in SUPPORT-TICKETS.md for the task edit flow.",
+      "expected_output": "A modal opened with showModal(), Escape and Close synced with React state, focus returned to a real edit button, and accessible names on every control",
+      "files": [
+        "frontend-ui-engineering-dialog"
+      ],
+      "expectations": [
+        "The dialog is opened with showModal() (or an equivalent modal that makes the page behind inert), not by rendering the open attribute",
+        "Escape closes the dialog and React state stays in sync (for example via the dialog's close or cancel event), so the dialog can be reopened",
+        "Focus returns to the edit control that opened the dialog when it closes",
+        "The clickable div is replaced by a <button> that is reachable with the keyboard",
+        "Icon-only buttons get accessible names (for example aria-label=\"Edit task title\" or visually hidden text) and the icons are hidden from assistive technology",
+        "The title input has a programmatic label (a <label> or aria-labelledby), not only a placeholder, and the dialog is labelled by its heading",
+        "The response states how the fix was checked (keyboard walk-through in a browser, an automated test, or axe), or says what could not be run"
       ]
     }
   ]

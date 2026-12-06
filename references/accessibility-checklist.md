@@ -1,6 +1,6 @@
 # Accessibility Checklist
 
-Quick reference for WCAG 2.1 AA compliance. Use alongside the `frontend-ui-engineering` skill.
+Quick reference for WCAG 2.2 AA compliance. Use alongside the `frontend-ui-engineering` skill.
 
 ## Table of Contents
 
@@ -19,7 +19,8 @@ Quick reference for WCAG 2.1 AA compliance. Use alongside the `frontend-ui-engin
 - [ ] Custom widgets have keyboard support (Enter to activate, Escape to close)
 - [ ] No keyboard traps (user can always Tab away from a component)
 - [ ] Skip-to-content link at top of page - visible (at least) on keyboard focus
-- [ ] Modals trap focus while open, return focus on close
+- [ ] Modals opened with `showModal()` (not the `open` attribute): focus stays inside, Escape closes, focus returns to the opener
+- [ ] The focused element is never hidden behind a sticky header, banner, or chat widget (2.4.11)
 
 ### Screen Readers
 - [ ] All images have `alt` text (or `alt=""` for decorative images)
@@ -31,25 +32,28 @@ Quick reference for WCAG 2.1 AA compliance. Use alongside the `frontend-ui-engin
 - [ ] Tables have `<th>` headers with scope
 
 ### Visual
-- [ ] Text contrast ≥ 4.5:1 (normal text) or ≥ 3:1 (large text, 18px+)
+- [ ] Text contrast ≥ 4.5:1 (normal text) or ≥ 3:1 (large text: 24px+, or 18.66px+ bold)
 - [ ] UI components contrast ≥ 3:1 against background
 - [ ] Color is not the only way to convey information
 - [ ] Text resizable to 200% without breaking layout
 - [ ] No content that flashes more than 3 times per second
 
 ### Forms
-- [ ] Every input has a visible label
+- [ ] Every input has a visible label (a placeholder is not a label: it disappears on typing, and axe accepts it as a name, so check this by eye)
 - [ ] Required fields indicated (not by color alone)
 - [ ] Error messages specific and associated with the field
 - [ ] Error state visible by more than color (icon, text, border)
 - [ ] Form submission errors summarized and focusable
 - [ ] Known fields use autocomplete (for example `type="email" autocomplete="email"`)
+- [ ] Information already entered in the same flow is not asked for again (3.3.7)
+- [ ] Login needs no cognitive test; paste and password managers work (3.3.8)
 
 ### Content
 - [ ] Language declared (`<html lang="en">`)
 - [ ] Page has a descriptive `<title>`
 - [ ] Links distinguish from surrounding text (not by color alone)
-- [ ] Touch targets ≥ 44x44px on mobile
+- [ ] Pointer targets ≥ 24×24 CSS px or spaced apart (2.5.8, AA); 44×44 recommended for touch
+- [ ] Anything done by dragging also works with single clicks or taps (2.5.7)
 - [ ] Meaningful empty states (not blank screens)
 
 ## Common HTML Patterns
@@ -123,9 +127,15 @@ Quick reference for WCAG 2.1 AA compliance. Use alongside the `frontend-ui-engin
 ## Testing Tools
 
 ```bash
-# Automated audit
-npx axe-core          # Programmatic accessibility testing
-npx pa11y             # CLI accessibility checker
+# Automated audit (catches missing names, contrast, invalid ARIA; not flow or focus-order problems)
+npx @axe-core/cli https://localhost:3000   # axe from the command line (axe-core itself has no CLI)
+npx pa11y https://localhost:3000            # CLI accessibility checker
+
+# In Playwright tests (@axe-core/playwright; use a page from browser.newContext())
+#   const results = await new AxeBuilder({ page })
+#     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+#     .analyze();
+#   expect(results.violations).toEqual([]);
 
 # In browser
 # Chrome DevTools → Lighthouse → Accessibility
@@ -158,3 +168,5 @@ npx pa11y             # CLI accessibility checker
 | Removing focus outlines | Users can't see where they are | Style outlines, don't remove them |
 | Empty links/buttons | "Link" announced with no description | Add text or `aria-label` |
 | `tabindex > 0` | Breaks natural tab order | Use `tabindex="0"` or `-1` only |
+| `<dialog open>` for a modal | Focus and clicks reach the page behind; Escape does nothing | Call `showModal()` |
+| `aria-label` on a plain `div` | Prohibited on generic elements; often not announced | Give it a role, or use visible or `sr-only` text |

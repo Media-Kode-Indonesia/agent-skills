@@ -1,6 +1,6 @@
 ---
 name: frontend-ui-engineering
-description: Builds production-quality, accessible, responsive user-facing UIs. Use when building or modifying interfaces and pages, creating components, implementing layouts, meeting WCAG accessibility requirements, managing state, or when the output needs to look and feel production-quality rather than AI-generated.
+description: Builds production-quality, accessible, responsive user-facing UIs. Use when building or modifying interfaces and pages, creating components, implementing layouts, managing state, or meeting WCAG accessibility requirements (keyboard support, screen reader labels for buttons and inputs, focus in dialogs, tap targets). Use when adding loading, empty, and error states or optimistic updates, or when the output needs to look and feel production-quality rather than AI-generated.
 ---
 
 # Frontend UI Engineering
@@ -16,6 +16,19 @@ Build production-quality user interfaces that are accessible, performant, and vi
 - Implementing responsive layouts
 - Adding interactivity or state management
 - Fixing visual or UX issues
+
+**Hand off to another skill when:**
+- Core Web Vitals, bundle size, or rendering speed is the problem → `performance-optimization`
+- Inspecting the running page (DOM, console, network) → `browser-testing-with-devtools`
+- Designing the API the UI calls → `api-and-interface-design`
+
+## Process
+
+1. **Read the project's design system first:** tokens, existing components, and how similar screens are built. Reuse before you create.
+2. **List the states before writing markup:** loading, empty, error, success, and partial data. Each one gets a design.
+3. **Start from semantic HTML** (`<button>`, `<label>`, `<dialog>`, `<ul>`). Add ARIA only where no native element fits.
+4. **Build mobile-first**, then check every breakpoint listed under [Responsive Design](#responsive-design).
+5. **Verify in a real browser:** tab through every control, open and close every overlay with the keyboard, and run axe (see [Verification](#verification)). Fix every violation before calling the work done.
 
 ## Component Architecture
 
@@ -60,39 +73,46 @@ src/components/
 **Keep components focused:**
 
 ```tsx
-// Good: Does one thing
+// Good: Does one thing, and every control has an accessible name
 export function TaskItem({ task, onToggle, onDelete }: TaskItemProps) {
+  const id = `task-${task.id}`;
   return (
     <li className="flex items-center gap-3 p-3">
-      <Checkbox checked={task.done} onChange={() => onToggle(task.id)} />
-      <span className={task.done ? 'line-through text-muted' : ''}>{task.title}</span>
-      <Button variant="ghost" size="sm" onClick={() => onDelete(task.id)}>
-        <TrashIcon />
+      <Checkbox id={id} checked={task.done} onChange={() => onToggle(task.id)} />
+      <label htmlFor={id} className={task.done ? 'line-through text-muted' : ''}>{task.title}</label>
+      <Button variant="ghost" size="sm" aria-label={`Delete ${task.title}`} onClick={() => onDelete(task.id)}>
+        <TrashIcon aria-hidden="true" />
       </Button>
     </li>
   );
 }
 ```
 
+An earlier version of this example rendered the checkbox with a bare `<span>` and the icon button with no label. axe-core reported both as critical violations (`label`, `button-name`): a screen reader announced "checkbox, not checked" and "button" with no indication of which task they belonged to.
+
 **Separate data fetching from presentation:**
 
 ```tsx
 // Container: handles data
 export function TaskListContainer() {
-  const { tasks, isLoading, error } = useTasks();
+  const { tasks, isLoading, error, refetch } = useTasks();
+  const toggleTask = useToggleTask();
+  const deleteTask = useDeleteTask();
 
   if (isLoading) return <TaskListSkeleton />;
   if (error) return <ErrorState message="Failed to load tasks" retry={refetch} />;
   if (tasks.length === 0) return <EmptyState message="No tasks yet" />;
 
-  return <TaskList tasks={tasks} />;
+  return <TaskList tasks={tasks} onToggle={toggleTask.mutate} onDelete={deleteTask.mutate} />;
 }
 
 // Presentation: handles rendering
-export function TaskList({ tasks }: { tasks: Task[] }) {
+type TaskListProps = { tasks: Task[]; onToggle: (id: string) => void; onDelete: (id: string) => void };
+
+export function TaskList({ tasks, onToggle, onDelete }: TaskListProps) {
   return (
     <ul role="list" className="divide-y">
-      {tasks.map(task => <TaskItem key={task.id} task={task} />)}
+      {tasks.map(task => <TaskItem key={task.id} task={task} onToggle={onToggle} onDelete={onDelete} />)}
     </ul>
   );
 }
@@ -159,10 +179,17 @@ Don't skip heading levels. Don't use heading styles for non-heading content.
 ### Color
 
 - Use semantic color tokens: `text-primary`, `bg-surface`, `border-default` — not raw hex values
-- Ensure sufficient contrast (4.5:1 for normal text, 3:1 for large text)
+- Ensure sufficient contrast: 4.5:1 for normal text, 3:1 for large text (24px, or 18.66px bold), and 3:1 for input borders, icons, and focus indicators
 - Don't rely solely on color to convey information (use icons, text, or patterns too)
 
-## Accessibility (WCAG 2.1 AA)
+## Accessibility (WCAG 2.2 AA)
+
+WCAG 2.2 (W3C Recommendation since October 2023) is the current version; the European Accessibility Act has applied to many consumer-facing products and services sold in the EU since June 2025. On top of 2.1, the 2.2 AA criteria most often missed in UI work are:
+
+- **Target size (2.5.8):** pointer targets at least 24×24 CSS px, or spaced so a 24px circle around each doesn't overlap another
+- **Focus not obscured (2.4.11):** a sticky header, cookie banner, or chat widget must not hide the focused element
+- **Dragging movements (2.5.7):** anything done by dragging (reordering, sliders) also works with single clicks or taps
+- **Accessible authentication (3.3.8):** no cognitive test to log in; allow paste and password managers
 
 Every component must meet these standards:
 
@@ -200,30 +227,38 @@ Every component must meet these standards:
 
 ### Focus Management
 
+Open modals with `showModal()`, not the `open` attribute:
+
 ```tsx
-// Move focus when content changes
-function Dialog({ isOpen, onClose }: DialogProps) {
-  const closeRef = useRef<HTMLButtonElement>(null);
+function Dialog({ isOpen, onClose, title, children }: DialogProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId(); // unique per instance: a list of rows can each render a dialog
 
   useEffect(() => {
-    if (isOpen) closeRef.current?.focus();
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (isOpen && !dialog.open) dialog.showModal(); // modal: page behind becomes inert
+    if (!isOpen && dialog.open) dialog.close();
   }, [isOpen]);
 
-  // Trap focus inside dialog when open
+  // Escape closes the dialog natively; keep React state in sync
   return (
-    <dialog open={isOpen}>
-      <button ref={closeRef} onClick={onClose}>Close</button>
-      {/* dialog content */}
+    <dialog ref={ref} onClose={onClose} aria-labelledby={titleId}>
+      <h2 id={titleId}>{title}</h2>
+      {children}
+      <button onClick={onClose}>Close</button>
     </dialog>
   );
 }
 ```
 
+In Chromium, `<dialog open>` (what `open={isOpen}` renders) behaved as a non-modal dialog. Tab moved focus to the page behind it, a click on the page behind still registered, Escape did nothing, and closing it left focus on `<body>`. With `showModal()`, Tab cycled through the dialog and the browser's own controls but never reached the page behind, clicks on the page behind were ignored, Escape closed it, and focus returned to the button that opened it.
+
 ### Meaningful Empty and Error States
 
 ```tsx
 // Don't show blank screens
-function TaskList({ tasks }: { tasks: Task[] }) {
+function TaskList({ tasks, onCreateTask }: { tasks: Task[]; onCreateTask: () => void }) {
   if (tasks.length === 0) {
     return (
       <div role="status" className="text-center py-12">
@@ -261,13 +296,15 @@ Test at these breakpoints: 320px, 768px, 1024px, 1440px.
 // Skeleton loading (not spinners for content)
 function TaskListSkeleton() {
   return (
-    <div className="space-y-3" aria-busy="true" aria-label="Loading tasks">
+    <div role="status" className="space-y-3">
+      <span className="sr-only">Loading tasks…</span>
       {Array.from({ length: 3 }).map((_, i) => (
-        <div key={i} className="h-12 bg-muted animate-pulse rounded" />
+        <div key={i} aria-hidden="true" className="h-12 bg-muted animate-pulse rounded" />
       ))}
     </div>
   );
 }
+// (aria-label on a plain <div> is prohibited ARIA: axe reports aria-prohibited-attr)
 
 // Optimistic updates for perceived speed
 function useToggleTask() {
@@ -279,8 +316,8 @@ function useToggleTask() {
       await queryClient.cancelQueries({ queryKey: ['tasks'] });
       const previous = queryClient.getQueryData(['tasks']);
 
-      queryClient.setQueryData(['tasks'], (old: Task[]) =>
-        old.map(t => t.id === taskId ? { ...t, done: !t.done } : t)
+      queryClient.setQueryData(['tasks'], (old: Task[] | undefined) =>
+        old?.map(t => t.id === taskId ? { ...t, done: !t.done } : t)  // old is undefined if nothing is cached yet
       );
 
       return { previous };
@@ -288,6 +325,7 @@ function useToggleTask() {
     onError: (_err, _taskId, context) => {
       queryClient.setQueryData(['tasks'], context?.previous);
     },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['tasks'] }), // resync with the server
   });
 }
 ```
@@ -301,10 +339,12 @@ For detailed accessibility requirements and testing tools, see `references/acces
 | Rationalization | Reality |
 |---|---|
 | "Accessibility is a nice-to-have" | It's a legal requirement in many jurisdictions and an engineering quality standard. |
-| "We'll make it responsive later" | Retrofitting responsive design is 3x harder than building it from the start. |
+| "We'll make it responsive later" | Layouts built for one width get rebuilt, not adjusted. Mobile-first costs nothing extra on day one. |
 | "The design isn't final, so I'll skip styling" | Use the design system defaults. Unstyled UI creates a broken first impression for reviewers. |
 | "This is just a prototype" | Prototypes become production code. Build the foundation right. |
 | "The AI aesthetic is fine for now" | It signals low quality. Use the project's actual design system from the start. |
+| "It's a `<dialog>`, so it's accessible" | Only with `showModal()`. With the `open` attribute, focus and clicks escape to the page behind. |
+| "axe passed, so it's accessible" | Automated checks catch missing names and contrast, not a confusing focus order or an unusable flow. Tab through it and use a screen reader too. |
 
 ## Red Flags
 
@@ -313,6 +353,10 @@ For detailed accessibility requirements and testing tools, see `references/acces
 - Missing error states, loading states, or empty states
 - No keyboard navigation testing
 - Color as the sole indicator of state (red/green without text or icons)
+- Icon-only buttons or inputs without an accessible name
+- Modals rendered with the `open` attribute instead of `showModal()`
+- `aria-label` on a plain `<div>` or `<span>` with no role
+- Click targets smaller than 24×24 px, or a sticky element covering the focused control
 - Generic "AI look" (purple gradients, oversized cards, stock layouts)
 
 ## Verification
@@ -325,4 +369,5 @@ After building UI:
 - [ ] Responsive: works at 320px, 768px, 1024px, 1440px
 - [ ] Loading, error, and empty states all handled
 - [ ] Follows the project's design system (spacing, colors, typography)
-- [ ] No accessibility warnings in dev tools or axe-core
+- [ ] axe reports no violations for WCAG 2.2 A/AA in a real browser (for example `new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()` with `@axe-core/playwright`)
+- [ ] Every overlay opens and closes with the keyboard, Escape closes it, and focus returns to the control that opened it
