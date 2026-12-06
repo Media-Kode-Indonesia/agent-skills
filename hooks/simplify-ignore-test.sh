@@ -1,8 +1,10 @@
 #!/bin/bash
 # simplify-ignore-test.sh — Tests for the simplify-ignore hook
 #
-# Exercises filter_file by extracting function definitions from the hook.
-# Run: bash hooks/simplify-ignore-test.sh
+# Checks that the hook parses, exercises filter_file by extracting function
+# definitions from the hook, then runs the real hook through Read → Edit/Write
+# → Stop round trips.
+# Run from the repo root: bash hooks/simplify-ignore-test.sh
 
 set -euo pipefail
 
@@ -29,6 +31,15 @@ escape_glob() {
   s="${s//\[/\\[}"
   printf '%s' "$s"
 }
+
+# Bash parses a script as it runs it, so a syntax error in a branch no test
+# reaches (Read, Edit, Stop) would otherwise pass unnoticed.
+if bash -n hooks/simplify-ignore.sh; then
+  printf 'Syntax check: PASS (bash -n hooks/simplify-ignore.sh)\n\n'
+else
+  printf 'Syntax check: FAIL (bash -n hooks/simplify-ignore.sh)\n' >&2
+  exit 1
+fi
 
 # Extract filter_file from the hook script (line 59 "filter_file()" to line 142 closing brace)
 eval "$(sed -n '/^filter_file()/,/^}/p' hooks/simplify-ignore.sh)"
@@ -238,8 +249,176 @@ assert_eq "HTML suffix preserved" "1" "$(grep -c '\-\->' "$DEST")"
 # ── Test 10: JSON parsing error warning ──────────────────────────────────
 printf '\nTest 10: Malformed JSON input produces warning\n'
 
-warning_out=$(echo 'NOT_JSON{{{' | bash hooks/simplify-ignore.sh 2>&1) || true
+# Bad JSON leaves tool_name empty, which takes the Stop branch. Point the hook
+# at an empty project so it can't restore files from a real cache in this repo.
+warning_out=$(echo 'NOT_JSON{{{' | CLAUDE_PROJECT_DIR="$TMPDIR" bash hooks/simplify-ignore.sh 2>&1) || true
 assert_eq "warning on bad JSON" "1" "$(printf '%s' "$warning_out" | grep -c 'Warning.*failed to parse')"
+
+# ── Round trip through the real hook ─────────────────────────────────────
+# Tests 1-9 call filter_file directly. Tests 11-17 run the hook the way
+# Claude Code does: JSON on stdin, cache under $CLAUDE_PROJECT_DIR.
+PROJECT="$TMPDIR/project"
+mkdir -p "$PROJECT"
+HOOK_CACHE="$PROJECT/.claude/.simplify-ignore-cache"
+HOOK_ERR="$TMPDIR/hook.err"
+
+# run_hook <Read|Edit|Write|Stop> [file] — feeds the hook its JSON input and
+# asserts a zero exit. The hook's stderr is kept in $HOOK_ERR.
+run_hook() {
+  local event="$1" file="${2:-}" input rc=0
+  if [ "$event" = "Stop" ]; then
+    input='{"hook_event_name":"Stop"}'
+  else
+    input=$(jq -cn --arg t "$event" --arg f "$file" '{tool_name: $t, tool_input: {file_path: $f}}')
+  fi
+  printf '%s' "$input" | CLAUDE_PROJECT_DIR="$PROJECT" bash hooks/simplify-ignore.sh 2> "$HOOK_ERR" || rc=$?
+  assert_eq "$event hook exits 0" "0" "$rc"
+}
+
+# assert_same_file <label> <expected> <actual> — byte for byte; diff on failure
+assert_same_file() {
+  if cmp -s "$2" "$3"; then
+    PASS=$((PASS + 1))
+    printf '  PASS: %s\n' "$1"
+  else
+    FAIL=$((FAIL + 1))
+    printf '  FAIL: %s\n' "$1" >&2
+    diff -u "$2" "$3" 2>&1 | sed 's/^/    /' >&2 || true
+  fi
+}
+
+# count_existing <path...> — how many of the (glob-expanded) paths exist
+count_existing() {
+  local n=0 p
+  for p in "$@"; do
+    if [ -e "$p" ]; then n=$((n + 1)); fi
+  done
+  printf '%s' "$n"
+}
+
+# model_edit <file> <perl substitution> — stands in for the model's Edit tool
+model_edit() { perl -pi -e "$2" "$1"; }
+
+# ── Test 11: Read hides the block ────────────────────────────────────────
+printf '\nTest 11: Read hides the block on disk and backs up the original\n'
+
+F="$PROJECT/app.js"
+cat > "$F" <<'EOF'
+const a = 1;
+// simplify-ignore-start: perf-critical
+const secret = unrolled();
+// simplify-ignore-end
+const b = 2;
+EOF
+cp "$F" "$TMPDIR/app.orig"
+
+run_hook Read "$F"
+assert_eq "block hidden on disk" "0" "$(grep -c 'secret' "$F")"
+assert_eq "placeholder with reason on disk" "1" "$(grep -c '^// BLOCK_[0-9a-f]*: perf-critical$' "$F")"
+assert_eq "one backup in cache" "1" "$(count_existing "$HOOK_CACHE"/*.bak)"
+assert_same_file "backup matches the original" "$TMPDIR/app.orig" "$(printf '%s\n' "$HOOK_CACHE"/*.bak | head -1)"
+
+# ── Test 12: Edit keeps the block hidden ─────────────────────────────────
+printf '\nTest 12: Edit keeps the block hidden and records the change\n'
+
+model_edit "$F" 's/const b = 2;/const b = 3;/'
+run_hook Edit "$F"
+assert_eq "block still hidden on disk" "0" "$(grep -c 'secret' "$F")"
+assert_eq "model change on disk" "1" "$(grep -c 'const b = 3;' "$F")"
+assert_eq "backup has the block" "1" "$(grep -c 'const secret = unrolled();' "$HOOK_CACHE"/*.bak)"
+assert_eq "backup has the model change" "1" "$(grep -c 'const b = 3;' "$HOOK_CACHE"/*.bak)"
+
+# ── Test 13: Stop restores ───────────────────────────────────────────────
+printf '\nTest 13: Stop restores the block with the change applied\n'
+
+run_hook Stop
+sed 's/const b = 2;/const b = 3;/' "$TMPDIR/app.orig" > "$TMPDIR/app.expected"
+assert_same_file "file is the original plus the model change" "$TMPDIR/app.expected" "$F"
+assert_eq "cache emptied" "0" "$(count_existing "$HOOK_CACHE"/*)"
+
+# ── Test 14: Write ───────────────────────────────────────────────────────
+printf '\nTest 14: Write rewrites the file around the placeholder\n'
+
+F="$PROJECT/page.html"
+cat > "$F" <<'EOF'
+<main>
+<!-- simplify-ignore-start -->
+<legacy-widget data-id="7"></legacy-widget>
+<!-- simplify-ignore-end -->
+</main>
+EOF
+
+run_hook Read "$F"
+placeholder=$(grep 'BLOCK_' "$F" || true)
+printf '<main class="app">\n%s\n<footer></footer>\n</main>\n' "$placeholder" > "$F"
+run_hook Write "$F"
+assert_eq "block still hidden after Write" "0" "$(grep -c 'legacy-widget' "$F")"
+
+run_hook Stop
+cat > "$TMPDIR/page.expected" <<'EOF'
+<main class="app">
+<!-- simplify-ignore-start -->
+<legacy-widget data-id="7"></legacy-widget>
+<!-- simplify-ignore-end -->
+<footer></footer>
+</main>
+EOF
+assert_same_file "rewrite kept, block restored" "$TMPDIR/page.expected" "$F"
+
+# ── Test 15: Missing trailing newline survives the round trip ────────────
+printf '\nTest 15: Round trip keeps a missing trailing newline\n'
+
+F="$PROJECT/no-eol.py"
+printf 'x = 1\n# simplify-ignore-start\nsecret = 2\n# simplify-ignore-end\ny = 3' > "$F"
+
+run_hook Read "$F"
+model_edit "$F" 's/^x = 1/x = 10/'
+run_hook Edit "$F"
+run_hook Stop
+printf 'x = 10\n# simplify-ignore-start\nsecret = 2\n# simplify-ignore-end\ny = 3' > "$TMPDIR/no-eol.expected"
+assert_same_file "content restored, still no trailing newline" "$TMPDIR/no-eol.expected" "$F"
+
+# ── Test 16: Deleted file is recovered ───────────────────────────────────
+printf '\nTest 16: Stop recovers the original when the file was deleted\n'
+
+F="$PROJECT/gone.js"
+cat > "$F" <<'EOF'
+// simplify-ignore-start
+keep_me();
+// simplify-ignore-end
+EOF
+cp "$F" "$TMPDIR/gone.orig"
+
+run_hook Read "$F"
+rm -f "$F"
+run_hook Stop
+assert_same_file "original saved as .recovered" "$TMPDIR/gone.orig" "$F.recovered"
+assert_eq "warning names the recovered file" "1" "$(grep -c "Recovered original to $F.recovered" "$HOOK_ERR")"
+
+# ── Test 17: &, backslashes and glob characters in a block ───────────────
+# Bash 5.2 turns on patsub_replacement by default: in ${line//pat/$repl}, an
+# & in $repl becomes the matched text and backslashes are consumed. Without
+# the hook's shopt -u, this block came back mangled after Edit.
+printf '\nTest 17: Block with &, backslashes and glob characters survives Edit\n'
+
+F="$PROJECT/special.c"
+cat > "$F" <<'EOF'
+int a = 1;
+/* simplify-ignore-start: bitmask & regex */
+if (x && y) { m = v & 0xff; }
+path = "C:\\new\\tmp"; re = "[a-z]*\\d?";
+/* simplify-ignore-end */
+int b = 2;
+EOF
+cp "$F" "$TMPDIR/special.orig"
+
+run_hook Read "$F"
+model_edit "$F" 's/int b = 2;/int b = 3;/'
+run_hook Edit "$F"
+assert_eq "no fuzzy-match fallback" "0" "$(grep -c 'fuzzy match' "$HOOK_ERR")"
+run_hook Stop
+sed 's/int b = 2;/int b = 3;/' "$TMPDIR/special.orig" > "$TMPDIR/special.expected"
+assert_same_file "block restored byte for byte" "$TMPDIR/special.expected" "$F"
 
 # ── Summary ──────────────────────────────────────────────────────────────
 printf '\n══════════════════════════════════════════\n'
