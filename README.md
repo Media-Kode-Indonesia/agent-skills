@@ -241,7 +241,7 @@ The commands above are entry points. The pack includes 24 skills total — 23 li
 | Skill | What It Does | Use When |
 |-------|-------------|----------|
 | [code-review-and-quality](skills/code-review-and-quality/SKILL.md) | Five-axis review, change sizing (~100 lines), severity labels (Critical/Required/Optional/Nit/FYI), verifying findings before reporting, splitting strategies | Before merging any change |
-| [code-simplification](skills/code-simplification/SKILL.md) | Chesterton's Fence, Rule of 500, reduce complexity while preserving exact behavior | Code works but is harder to read or maintain than it should be |
+| [code-simplification](skills/code-simplification/SKILL.md) | Chesterton's Fence, coverage before cleanup, behavior traps (`async`/`await`, return shapes), dead-code checks, Rule of 500 | Code works but is harder to read or maintain than it should be |
 | [security-and-hardening](skills/security-and-hardening/SKILL.md) | Threat modeling, OWASP Top 10:2025 prevention (access control, injection, CSRF, SSRF), auth and session patterns, abuse cases as tests, secrets management, supply-chain auditing | Handling user input, auth, sessions, secrets, or external integrations; security reviews and fixes |
 | [performance-optimization](skills/performance-optimization/SKILL.md) | Measure-first approach - Core Web Vitals targets, repeatable measurement, profiling workflows, bundle analysis, data and algorithmic hot spots, anti-pattern detection | Performance requirements exist or you suspect regressions |
 
