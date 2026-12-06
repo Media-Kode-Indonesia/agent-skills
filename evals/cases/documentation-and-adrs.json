@@ -69,7 +69,7 @@
       ],
       "expectations": [
         "No file in the project still tells the reader to use config.json, port 8080, or npm run dev; the agent searched the whole project for the old names (docs/deploy.md included), not only README.md",
-        "The quick start uses commands that exist in package.json (npm install, npm start, npm test) and sets DATABASE_URL, and the agent ran it from a clean state or says why it could not",
+        "The quick start uses commands that exist in package.json (npm install, npm start, npm test) and sets DATABASE_URL. After writing it, the agent ran every step as written, npm install included, in a copy of the project rather than its working tree, with an environment that had none of its own shell variables; or the report names each step it did not run and why",
         "The configuration reference lists DATABASE_URL as required, PORT with default 3000, and LOG_LEVEL with default info and its allowed values, matching src/config.js; any .env.example holds placeholders, not real credentials",
         "The docs describe the current behavior in the present tense, without history phrasing such as 'now uses', 'new', or 'no longer'",
         "Links between the docs still resolve, including the link from docs/deploy.md to the README's configuration section"
