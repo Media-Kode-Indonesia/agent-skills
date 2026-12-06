@@ -39,6 +39,8 @@ QUESTIONS ON-CALL WILL ASK:
 
 If you can't name the questions, you're not ready to instrument — you'll log everything and learn nothing.
 
+**Make the questions your first edit.** Before touching the code, write them into the runbook on-call reads (`OPERATIONS.md`, `docs/runbooks/…`) under a heading such as "Questions on-call will ask"; if there is no runbook, start one. A list kept only in your reasoning doesn't count: nobody else can see it to add the question you missed. As you build, add to each question the signal that answers it. The list decides what you build. Questions you add to the runbook after the code only describe what you built, and a question the code can't answer never makes it onto the list.
+
 ### 2. Pick the right signal for each question
 
 | Signal | Answers | Cost profile | Example |
@@ -228,6 +230,7 @@ Instrumentation is code; it can be wrong. Before calling the work done, trigger 
 | "I'll add logging after it works" | "After" becomes "after the first incident", which is the most expensive moment to discover you're blind. Instrument as you build. |
 | "More logs = more observability" | Unstructured noise makes incidents slower, not faster. Three queryable events beat three hundred prose lines. |
 | "console.log is fine for now" | Unstructured output can't be filtered, correlated, or alerted on. The structured logger costs five extra minutes once. |
+| "I'll put the questions in the runbook once the code is done" | Then they describe the code you wrote. A question it can't answer never makes the list, so the gap ships with it. |
 | "We can just look at the dashboards when something breaks" | Dashboards built without defined questions show you everything except the answer. Start from on-call questions. |
 | "Alert on everything important, we'll tune later" | A noisy pager trains people to ignore it. The tuning never happens; the missed real page does. |
 | "User ID as a metric label makes debugging easier" | It also makes your metrics backend fall over. High-cardinality lookups belong in logs and traces. |
@@ -238,6 +241,7 @@ Instrumentation is code; it can be wrong. Before calling the work done, trigger 
 ## Red Flags
 
 - A feature PR with retries, queues, or external calls and zero new telemetry
+- On-call questions that exist only in your reasoning, or first appear in a runbook written after the code
 - Log lines built by string interpolation instead of structured fields
 - No correlation/request ID — each log line is an orphan
 - Metrics labeled with user IDs, raw URLs, or error message text (cardinality bomb)
@@ -257,7 +261,7 @@ Instrumentation is code; it can be wrong. Before calling the work done, trigger 
 
 After instrumenting a feature, confirm:
 
-- [ ] The on-call questions for this feature are written down, and each signal maps to one
+- [ ] The on-call questions for this feature were written down before the first instrumentation edit, and each signal maps to one
 - [ ] All log output is structured (JSON), with stable event names and a correlation ID on every line
 - [ ] No secrets, tokens, or unredacted PII in any log line (spot-check actual output)
 - [ ] RED metrics exist for every new endpoint and every external dependency, with bounded label sets

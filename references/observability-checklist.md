@@ -18,7 +18,7 @@ Quick reference for instrumenting production code. Use alongside the `observabil
 
 Telemetry without a question is noise. Before instrumenting anything:
 
-- [ ] 2–4 questions an on-call engineer will ask about this feature are written down
+- [ ] 2–4 questions an on-call engineer will ask about this feature are written down before the first code edit, not added to the runbook afterwards
 - [ ] Every signal below maps to one of those questions
 - [ ] Each question is matched to the right signal type: metrics say **that** something is wrong, traces say **where**, logs say **why**
 

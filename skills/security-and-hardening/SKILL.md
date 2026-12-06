@@ -43,6 +43,21 @@ Controls bolted on without a threat model are guesses. Before hardening, spend f
 
 If you can't name the trust boundaries for a feature, you're not ready to secure it. This is OWASP **A06:2025 Insecure Design**: most breaches begin in design, not code.
 
+**Make the map your first edit.** Before the first control, write steps 1–3 where they outlive the chat: at the top of the abuse-test file (step 4), or in the PR description. Then group the abuse tests under the boundary each one attacks. A threat model drafted only in your private reasoning doesn't count: nobody else can see it to spot the boundary you missed. A few lines are enough:
+
+```
+FEATURE: avatar upload
+BOUNDARIES:
+- File bytes, filename and declared type come from the browser: untrusted
+- The image library parses those bytes on the server
+- The stored file is served back to other users' browsers
+ASSETS: storage quota, server CPU, other users' sessions
+STRIDE: Tampering (filename → path traversal), DoS (oversized or decompression-bomb image),
+        Elevation (SVG with script runs in other users' sessions)
+```
+
+Naming the vulnerability class ("this is path traversal") is not the map. It says what to block, not where untrusted data enters or what it can reach, so an entry point you didn't name stays open.
+
 ## The Three-Tier Boundary System
 
 ### Always Do (No Exceptions)
@@ -450,6 +465,7 @@ The full review checklist (authentication, authorization, CSRF, input, data, inf
 | "No one would try to exploit this" | Automated scanners will find it. Security by obscurity is not security. |
 | "The framework handles security" | Frameworks provide tools, not guarantees. You still need to use them correctly. |
 | "It's just a prototype" | Prototypes become production. Security habits from day one. |
+| "I already know the attack, so the boundaries are obvious" | A map kept in your head covers only what you already thought of, and nobody can check it. Written down, a missing entry point is visible to you and to the reviewer. |
 | "Threat modeling is overkill here" | Five minutes of "how would I attack this?" prevents the design flaws no control can patch later. |
 | "It's just LLM output, it's only text" | That "text" can be a SQL statement, a script tag, or a shell command. Treat it like any untrusted input. |
 | "The audit passed, so the dependency is safe" | Audits match known advisories. They do not detect a newly malicious package or make unreviewed install scripts safe to execute. |
@@ -461,6 +477,7 @@ The full review checklist (authentication, authorization, CSRF, input, data, inf
 
 ## Red Flags
 
+- Abuse tests or controls written before the trust boundaries are stated anywhere the user can read
 - User input passed directly to database queries, shell commands (`exec` with a template string), file paths, or HTML rendering
 - A request body passed straight into a create or update, or responses built by deleting fields instead of picking them
 - Secrets in source code or commit history, or `.env.production` not covered by `.gitignore`
@@ -482,6 +499,7 @@ The full review checklist (authentication, authorization, CSRF, input, data, inf
 
 After implementing security-relevant code:
 
+- [ ] The trust boundaries, assets and STRIDE pass were written down before the first control, and every control maps to a boundary
 - [ ] Abuse-case tests exist and pass: cross-user access returns 404, unknown fields are rejected, whitespace-only and oversized input fails
 - [ ] The native audit has no unmitigated reachable critical/high findings; CI preserves the authoritative lockfile and blocks unreviewed dependency scripts
 - [ ] No secrets in source code or git history (a secret scanner ran)

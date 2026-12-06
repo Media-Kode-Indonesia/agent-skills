@@ -322,6 +322,8 @@ For triaging audit findings and supply-chain risk (typosquatting, compromised ma
 
 ## The Review Checklist
 
+The checklist records what you checked; it is not a second place for findings. A problem you notice while ticking a box goes into the findings with a label and a `path:line`, and the checklist line points to it ("✗ see Required #4"). A suggestion that lives only in the checklist has no label, so the author can't tell whether it blocks the merge.
+
 ```markdown
 ## Review: [PR/Change title]
 
@@ -400,6 +402,7 @@ For triaging audit findings and supply-chain risk (typosquatting, compromised ma
 - Large PRs that are "too big to review properly" (split them)
 - No regression tests with bug fix PRs
 - Review comments without a severity label, or with labels outside the taxonomy — makes it unclear what's required vs optional
+- A suggestion that appears only in the checklist or the summary, not in the labeled findings
 - Findings with no file:line, or ones the surrounding code contradicts
 - Asking whether the tests were run instead of running them
 - Accepting "I'll fix it later" — it never happens
