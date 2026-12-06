@@ -77,7 +77,7 @@ The **project layer** describes how to work in the codebase: tech stack, command
   ```
 - **Project structure:** where source code, tests, and docs live.
 - **Code style:** one real snippet beats three paragraphs describing it.
-- **Testing strategy:** framework, test locations, which test levels for which concerns.
+- **Testing strategy:** framework, test locations, which test levels for which concerns. When the stack is still an open question, write the levels now and say how each acceptance criterion will be checked (unit, integration, end to end, load, or a manual check); only the framework and locations wait for the stack decision.
 - **Boundaries:**
   - **Always do:** run tests before commits, follow naming conventions, validate inputs
   - **Ask first:** database schema changes, adding dependencies, changing CI config
