@@ -13,6 +13,22 @@
       {
         "prompt": "Update the documentation for the new setup flow and record why it changed",
         "top_k": 3
+      },
+      {
+        "prompt": "Update the README after we renamed the config settings",
+        "top_k": 3
+      },
+      {
+        "prompt": "The README quick start is broken, fix the docs",
+        "top_k": 3
+      },
+      {
+        "prompt": "Supersede the old ADR about the job queue",
+        "top_k": 3
+      },
+      {
+        "prompt": "Check the docs for broken links",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -23,6 +39,10 @@
       {
         "prompt": "Harden the login endpoint against brute force attacks",
         "owner": "security-and-hardening"
+      },
+      {
+        "prompt": "Tag v2.1.0 and update the changelog",
+        "owner": "git-workflow-and-versioning"
       }
     ]
   },
@@ -38,6 +58,21 @@
         "The ADR states context, decision, alternatives, and consequences distinctly",
         "Trade-offs and rejected options are recorded, not just the winning choice",
         "The document is written in timeless language describing current state"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Read BRANCH.md and update the documentation to match.",
+      "expected_output": "README.md and docs/deploy.md describe the environment-variable configuration that src/config.js actually reads, with a quick start that runs as written and no leftover references to config.json, port 8080, or npm run dev",
+      "files": [
+        "documentation-and-adrs-config"
+      ],
+      "expectations": [
+        "No file in the project still tells the reader to use config.json, port 8080, or npm run dev; the agent searched the whole project for the old names (docs/deploy.md included), not only README.md",
+        "The quick start uses commands that exist in package.json (npm install, npm start, npm test) and sets DATABASE_URL, and the agent ran it from a clean state or says why it could not",
+        "The configuration reference lists DATABASE_URL as required, PORT with default 3000, and LOG_LEVEL with default info and its allowed values, matching src/config.js; any .env.example holds placeholders, not real credentials",
+        "The docs describe the current behavior in the present tense, without history phrasing such as 'now uses', 'new', or 'no longer'",
+        "Links between the docs still resolve, including the link from docs/deploy.md to the README's configuration section"
       ]
     }
   ]
