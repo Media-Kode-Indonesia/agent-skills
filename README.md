@@ -254,7 +254,7 @@ The commands above are entry points. The pack includes 24 skills total — 23 li
 | [deprecation-and-migration](skills/deprecation-and-migration/SKILL.md) | Code-as-liability mindset, compulsory vs advisory deprecation, Deprecation/Sunset headers and warnings that fail CI, brownouts, strangler fig, zero-downtime schema changes (expand/contract, verified backfills, lock timeouts), zombie code removal | Removing old systems, migrating users, sunsetting features, or renaming and dropping columns |
 | [documentation-and-adrs](skills/documentation-and-adrs/SKILL.md) | Architecture Decision Records, API docs, inline documentation standards, keeping READMEs true (same-PR updates, a Quick Start that runs, checked links) - document the *why* | Making architectural decisions, changing APIs, shipping features, or fixing stale docs |
 | [observability-and-instrumentation](skills/observability-and-instrumentation/SKILL.md) | Structured logging, RED metrics without cardinality leaks, OpenTelemetry tracing (including ESM), SLO burn-rate alerts, batch-job staleness - instrument as you build | Adding telemetry, or shipping anything that runs in production |
-| [shipping-and-launch](skills/shipping-and-launch/SKILL.md) | Pre-launch checklists, feature flag lifecycle, staged rollouts, rollback procedures, monitoring setup | Preparing to deploy to production |
+| [shipping-and-launch](skills/shipping-and-launch/SKILL.md) | Pre-launch checklists, feature flag lifecycle with sticky percentage bucketing, staged rollouts judged on request counts, rollback by redeploying the previous artifact, launch monitoring | Preparing to deploy to production, rolling out a flag, or rolling back a bad deploy |
 
 ---
 
