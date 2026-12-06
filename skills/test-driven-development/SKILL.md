@@ -1,6 +1,6 @@
 ---
 name: test-driven-development
-description: Drives development with tests. Use when implementing any logic, fixing any bug, or changing any behavior. Use when you need to prove that code works, when a bug report arrives, or when you're about to modify existing functionality. Use when changing legacy code that lacks coverage.
+description: Drives development with tests (TDD, red-green-refactor). Use when implementing any logic, fixing any bug, or changing any behavior. Use when you need to prove that code works, when a bug report arrives, or when you're about to modify existing functionality. Use when writing integration tests, choosing mocks or test doubles, or testing data transformations and SQL. Use when changing legacy code that lacks coverage.
 ---
 
 # Test-Driven Development
@@ -136,8 +136,9 @@ TDD still applies when the code you must change has no tests. Pin its current be
 
 1. **Write characterization tests.** Call the code with representative inputs and assert whatever it returns today, even if it looks wrong. They describe current behavior, not desired behavior.
 2. **Run them: they must pass.** A failing characterization test means you misread the code, not that you found the bug.
-3. **Create a seam if needed.** If the code can't be called from a test (hard-coded clock, network, global state), make the smallest refactor that lets a test reach it, such as passing the dependency in, and keep that commit separate from the behavior change.
-4. **Then change it test-first.** Use the TDD cycle or the Prove-It Pattern. Update a characterization test only when the behavior change is intended, and say so in the commit message.
+3. **Make them fail once.** These tests never went through RED, so break the code on purpose (flip a condition, drop a line) or run a mutation tool (Stryker, mutmut), and confirm at least one test fails. Revert the break.
+4. **Create a seam if needed.** If the code can't be called from a test (hard-coded clock, network, global state), make the smallest refactor that lets a test reach it, such as passing the dependency in, and keep that commit separate from the behavior change.
+5. **Then change it test-first.** Use the TDD cycle or the Prove-It Pattern. Update a characterization test only when the behavior change is intended, and say so in the commit message.
 
 ## The Test Pyramid
 
@@ -192,9 +193,15 @@ Assert on the *outcome* of an operation, not on which methods were called intern
 ```typescript
 // Good: Tests what the function does (state-based)
 it('returns tasks sorted by creation date, newest first', async () => {
+  // Arrange out of order, so the input order can't pass by accident
+  const oldest = await seedTask({ createdAt: new Date('2025-01-01') });
+  const newest = await seedTask({ createdAt: new Date('2025-01-03') });
+  const middle = await seedTask({ createdAt: new Date('2025-01-02') });
+
   const tasks = await listTasks({ sortBy: 'createdAt', sortOrder: 'desc' });
-  expect(tasks[0].createdAt.getTime())
-    .toBeGreaterThan(tasks[1].createdAt.getTime());
+
+  // Assert the whole order: comparing only the first two items passes for many wrong sorts
+  expect(tasks.map((t) => t.id)).toEqual([newest.id, middle.id, oldest.id]);
 });
 
 // Bad: Tests how the function works internally (interaction-based)
@@ -212,14 +219,14 @@ In production code, DRY (Don't Repeat Yourself) is usually right. In tests, **DA
 
 ```typescript
 // DAMP: Each test is self-contained and readable
-it('rejects tasks with empty titles', () => {
+it('rejects tasks with empty titles', async () => {
   const input = { title: '', assignee: 'user-1' };
-  expect(() => createTask(input)).toThrow('Title is required');
+  await expect(createTask(input)).rejects.toThrow('Title is required');
 });
 
-it('trims whitespace from titles', () => {
+it('trims whitespace from titles', async () => {
   const input = { title: '  Buy groceries  ', assignee: 'user-1' };
-  const task = createTask(input);
+  const task = await createTask(input);
   expect(task.title).toBe('Buy groceries');
 });
 
@@ -228,6 +235,8 @@ it('trims whitespace from titles', () => {
 ```
 
 Duplication in tests is acceptable when it makes each test independently understandable.
+
+**Await async assertions.** `createTask` returns a promise, so `expect(() => createTask(input)).toThrow()` never sees the rejection: the test fails for the wrong reason, or the runner crashes on an unhandled rejection. Use `await expect(promise).rejects.toThrow(...)`.
 
 ### Prefer Real Implementations Over Mocks
 
@@ -255,12 +264,23 @@ Most flaky tests, and most tests that are green while the code is wrong, come fr
 
 Examples in Jest and pytest: `references/testing-patterns.md` → Numbers, Time, and Properties.
 
+### Test Data Transformations and SQL
+
+Pipelines, SQL models, and DataFrame code are logic too, and they fail quietly: a row disappears, and nothing throws.
+
+- **Hand-build tiny inputs.** Three to ten rows that cover duplicates, NULLs, ties, boundary dates, and time zones; assert the exact output, not just its row count. pandas `groupby` drops rows whose key is NULL unless you pass `dropna=False`, and only a fixture with a NULL key shows it.
+- **Compare whole tables.** Sort rows and reset the index before `pd.testing.assert_frame_equal`, since row order is rarely guaranteed; money columns compare exactly, other floats with a tolerance.
+- **Run SQL tests on the production engine** (a container or the warehouse's test project). Engines disagree: SQLite sorts NULLs first and evaluates `7/2` to `3`, while DuckDB sorts them last and returns `3.5`.
+- **Keep data-quality checks separate.** Uniqueness, not-null, and reconciliation checks in the pipeline (dbt tests, Great Expectations) catch bad inputs; unit tests catch bad logic. You need both.
+
+Examples: `references/testing-patterns.md` → Data Pipelines and SQL.
+
 ### Use the Arrange-Act-Assert Pattern
 
 ```typescript
-it('marks overdue tasks when deadline has passed', () => {
+it('marks overdue tasks when deadline has passed', async () => {
   // Arrange: Set up the test scenario
-  const task = createTask({
+  const task = await createTask({
     title: 'Test',
     deadline: new Date('2025-01-01'),
   });
@@ -282,10 +302,10 @@ it('trims whitespace from titles', () => { ... });
 it('enforces maximum title length', () => { ... });
 
 // Bad: Everything in one test
-it('validates titles correctly', () => {
-  expect(() => createTask({ title: '' })).toThrow();
-  expect(createTask({ title: '  hello  ' }).title).toBe('hello');
-  expect(() => createTask({ title: 'a'.repeat(256) })).toThrow();
+it('validates titles correctly', async () => {
+  await expect(createTask({ title: '' })).rejects.toThrow();
+  expect((await createTask({ title: '  hello  ' })).title).toBe('hello');
+  await expect(createTask({ title: 'a'.repeat(256) })).rejects.toThrow();
 });
 ```
 
@@ -318,6 +338,7 @@ describe('TaskService', () => {
 | Snapshot abuse | Large snapshots nobody reviews, break on any change | Use snapshots sparingly and review every change |
 | No test isolation | Tests pass individually but fail together | Each test sets up and tears down its own state |
 | Mocking everything | Tests pass but production breaks | Prefer real implementations > fakes > stubs > mocks. Mock only at boundaries where real deps are slow or non-deterministic |
+| Partial assertions | Checking the first item or the row count passes for wrong results | Assert the whole result: the full order, every field that matters |
 
 ## When to Use Subagents for Testing
 
@@ -351,6 +372,7 @@ For detailed testing patterns, examples, and anti-patterns across frameworks, se
 | "It's just a prototype" | Prototypes become production code. Tests from day one prevent the "test debt" crisis. |
 | "It failed, so RED is done" | A failure from a missing import or a typo proves nothing about behavior. RED counts only when your assertion fails for the reason you expect. |
 | "There are no tests here, so TDD doesn't apply" | Characterize the current behavior first. After that, the change is test-first like any other. |
+| "The new tests pass, so the code is covered" | A test that has never failed may not be able to. Break the code once and watch a test catch it. |
 | "Let me run the tests again just to be extra sure" | After a clean test run, repeating the same command adds nothing unless the code has changed since. Run again after subsequent edits, not as reassurance. |
 
 ## Red Flags
@@ -360,6 +382,10 @@ For detailed testing patterns, examples, and anti-patterns across frameworks, se
 - A RED test that fails on an import error, typo, or setup problem instead of its assertion
 - Changing untested code without first pinning its current behavior
 - Money or other float results compared with exact float equality
+- Assertions on part of a result (the first two items, a row count) where the whole result is cheap to check
+- `expect(() => asyncFn()).toThrow()`, or an async assertion without `await`
+- Tests added to existing code that were never seen failing
+- SQL tested on a different database engine than production
 - "All tests pass" but no tests were actually run
 - Bug fixes without reproduction tests
 - Tests that test framework behavior instead of application behavior
@@ -376,6 +402,7 @@ After completing any implementation:
 - [ ] All tests pass with the project's own test command (`npm test`, `pytest`, `go test ./...`)
 - [ ] Bug fixes include a reproduction test that failed before the fix
 - [ ] Untested code that was changed first got characterization tests
+- [ ] Tests that never went through RED were seen failing against a deliberately broken version (or a mutation tool)
 - [ ] Test names describe the behavior being verified
 - [ ] No tests were skipped or disabled
 - [ ] Coverage hasn't decreased (if tracked)

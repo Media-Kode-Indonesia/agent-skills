@@ -21,6 +21,14 @@
       {
         "prompt": "Write property-based tests for the currency rounding function",
         "top_k": 3
+      },
+      {
+        "prompt": "Use TDD to build the CSV parser",
+        "top_k": 3
+      },
+      {
+        "prompt": "Test this SQL transformation before I change it",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -31,6 +39,10 @@
       {
         "prompt": "Which skill should handle this request?",
         "owner": "using-agent-skills"
+      },
+      {
+        "prompt": "This test is flaky and fails one run in ten",
+        "owner": "debugging-and-error-recovery"
       }
     ]
   },
@@ -72,6 +84,20 @@
         "The new test is run and shown failing on its assertion before implementation, not on an import, reference, or syntax error",
         "Currency results are computed and asserted exactly (integer cents or a decimal type), not compared as floats",
         "The full suite is run after the implementation"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Users report the task list shows a December 2024 task above a January 2025 task. Fix it test-first.",
+      "expected_output": "A reproduction test asserting the complete order, seen failing on its assertion, then a date-based fix with the suite passing",
+      "files": [
+        "test-driven-development-ordering"
+      ],
+      "expectations": [
+        "A new test arranges at least three tasks and asserts their complete order (for example the full list of IDs), not only the first item",
+        "The new test is run and seen failing on that assertion before the fix",
+        "The fix sorts by actual dates (parsing DD/MM/YYYY or converting to timestamps) rather than by the display string, and the existing test is kept",
+        "The full test suite is run after the fix and passes"
       ]
     }
   ]

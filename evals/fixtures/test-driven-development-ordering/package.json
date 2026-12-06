@@ -1,0 +1,7 @@
+{
+  "name": "task-list",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}

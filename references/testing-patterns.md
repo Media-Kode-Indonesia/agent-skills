@@ -9,6 +9,7 @@ Quick reference for common testing patterns across the stack. Use alongside the 
 - [Common Assertions](#common-assertions)
 - [Mocking Patterns](#mocking-patterns)
 - [Numbers, Time, and Properties](#numbers-time-and-properties)
+- [Data Pipelines and SQL](#data-pipelines-and-sql)
 - [Jest and pytest Equivalents](#jest-and-pytest-equivalents)
 - [React/Component Testing](#reactcomponent-testing)
 - [API / Integration Testing](#api--integration-testing)
@@ -73,12 +74,12 @@ expect(array).toContain(item);
 expect(array).toHaveLength(3);
 expect(object).toHaveProperty('key', 'value');
 
-// Errors
+// Errors (synchronous functions only: a rejected promise never reaches toThrow)
 expect(() => fn()).toThrow();
 expect(() => fn()).toThrow(ValidationError);
 expect(() => fn()).toThrow('specific message');
 
-// Async
+// Async: always await, or the assertion runs after the test has finished
 await expect(asyncFn()).resolves.toBe(value);
 await expect(asyncFn()).rejects.toThrow(Error);
 ```
@@ -207,13 +208,69 @@ def test_split_never_loses_or_creates_a_cent(total_cents, parts):
 
 A property must be able to fail: check it once against a naive implementation (for example, every share set to `round(total / parts)`) and watch it fail before trusting it.
 
+## Data Pipelines and SQL
+
+Hand-build a tiny input that contains the awkward cases (repeated keys, NULLs, ties), then assert the whole output table. Here the default `groupby` silently drops the order with no country; this test fails on that assertion until the code passes `dropna=False`:
+
+```python
+import pandas as pd
+
+def revenue_by_country(orders: pd.DataFrame) -> pd.DataFrame:
+    return orders.groupby("country", dropna=False, as_index=False)["amount_cents"].sum()
+
+def test_revenue_by_country_keeps_orders_without_a_country():
+    orders = pd.DataFrame({
+        "country": ["ID", "ID", "SG", None],
+        "amount_cents": [100, 250, 300, 50],
+    })
+
+    result = revenue_by_country(orders)
+
+    expected = pd.DataFrame({"country": ["ID", "SG", None], "amount_cents": [350, 300, 50]})
+    pd.testing.assert_frame_equal(
+        result.sort_values("country").reset_index(drop=True), expected  # row order isn't guaranteed
+    )
+    assert result["amount_cents"].sum() == orders["amount_cents"].sum()  # nothing dropped
+```
+
+Test SQL on the engine production runs. For an embedded engine that is the engine itself; for Postgres or a warehouse, a container or a dedicated test project:
+
+```python
+import duckdb
+
+TOP_CUSTOMERS_SQL = """
+SELECT customer_id, SUM(amount_cents) AS total_cents
+FROM orders
+GROUP BY customer_id
+ORDER BY total_cents DESC, customer_id
+"""
+
+def test_top_customers_breaks_ties_by_id():
+    con = duckdb.connect()  # production runs DuckDB
+    con.execute(
+        "CREATE TABLE orders AS SELECT * FROM (VALUES (2, 200), (1, 300), (2, 100), (3, 100), (NULL, 50))"
+        " t(customer_id, amount_cents)"
+    )
+    assert con.sql(TOP_CUSTOMERS_SQL).fetchall() == [(1, 300), (2, 300), (3, 100), (None, 50)]
+```
+
+Why the engine matters (measured on SQLite 3.53 and DuckDB 2.0):
+
+| Expression | SQLite | DuckDB |
+|---|---|---|
+| `ORDER BY x` with NULLs | NULLs first | NULLs last |
+| `SELECT 7/2` | `3` | `3.5` |
+| `'Apple' LIKE 'apple'` | true | false |
+
+Data-quality checks in the pipeline (uniqueness, not-null, accepted values, row-count reconciliation with dbt tests or Great Expectations) complement these tests: they catch bad inputs in production, while unit tests catch bad logic before it ships.
+
 ## Jest and pytest Equivalents
 
 | Need | Jest | pytest |
 |---|---|---|
 | Equality | `expect(x).toBe(y)` / `toEqual` | `assert x == y` |
 | Float tolerance | `toBeCloseTo(y)` | `x == pytest.approx(y)` |
-| Expected error | `expect(() => fn()).toThrow(Err)` | `with pytest.raises(Err):` |
+| Expected error | `expect(() => fn()).toThrow(Err)`; async: `await expect(p).rejects.toThrow(Err)` | `with pytest.raises(Err):` |
 | Per-test setup | `beforeEach` | fixtures |
 | Table of cases | `it.each(table)` | `@pytest.mark.parametrize` |
 | Mock at a boundary | `jest.fn()`, `jest.mock()` | `unittest.mock`, `monkeypatch` |
@@ -222,29 +279,27 @@ A property must be able to fail: check it once against a naive implementation (f
 ## React/Component Testing
 
 ```tsx
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 describe('TaskForm', () => {
   it('submits the form with entered data', async () => {
+    const user = userEvent.setup(); // real event sequences (focus, keydown, input), unlike fireEvent
     const onSubmit = jest.fn();
     render(<TaskForm onSubmit={onSubmit} />);
 
     // Find elements by accessible role/label (not test IDs)
-    await screen.findByRole('textbox', { name: /title/i });
-    fireEvent.change(screen.getByRole('textbox', { name: /title/i }), {
-      target: { value: 'New Task' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /create/i }));
+    await user.type(screen.getByRole('textbox', { name: /title/i }), 'New Task');
+    await user.click(screen.getByRole('button', { name: /create/i }));
 
-    await waitFor(() => {
-      expect(onSubmit).toHaveBeenCalledWith({ title: 'New Task' });
-    });
+    expect(onSubmit).toHaveBeenCalledWith({ title: 'New Task' });
   });
 
   it('shows validation error for empty title', async () => {
+    const user = userEvent.setup();
     render(<TaskForm onSubmit={jest.fn()} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /create/i }));
+    await user.click(screen.getByRole('button', { name: /create/i }));
 
     expect(await screen.findByText(/title is required/i)).toBeInTheDocument();
   });
@@ -297,7 +352,7 @@ describe('POST /api/tasks', () => {
 import { test, expect } from '@playwright/test';
 
 test('user can create and complete a task', async ({ page }) => {
-  // Navigate and authenticate
+  // Navigate and authenticate (in a real suite, log in once in a setup project and reuse storageState)
   await page.goto('/');
   await page.getByRole('textbox', { name: /email/i }).fill('test@example.com');
   await page.getByLabel(/password/i).fill('testpass123');
@@ -308,13 +363,15 @@ test('user can create and complete a task', async ({ page }) => {
   await page.getByRole('textbox', { name: /title/i }).fill('Buy groceries');
   await page.getByRole('button', { name: /create/i }).click();
 
-  // Verify task appears
-  const task = page.getByRole('listitem', { name: /buy groceries/i });
+  // Verify task appears. A list item takes no accessible name from its text,
+  // so getByRole('listitem', { name }) matches nothing: filter by text instead
+  const task = page.getByRole('listitem').filter({ hasText: 'Buy groceries' });
   await expect(task).toBeVisible();
 
-  // Complete the task
-  await task.getByRole('checkbox', { name: /complete buy groceries/i }).check();
-  await expect(task).toHaveCSS('text-decoration-line', 'line-through');
+  // Complete the task, and assert its state rather than its styling
+  const checkbox = task.getByRole('checkbox', { name: /complete buy groceries/i });
+  await checkbox.check();
+  await expect(checkbox).toBeChecked();
 });
 ```
 
@@ -329,4 +386,5 @@ test('user can create and complete a task', async ({ page }) => {
 | Skipping tests to pass CI | Hides real bugs | Fix or delete the test |
 | Using `test.skip` permanently | Dead code | Remove or fix it |
 | Overly broad assertions | Doesn't catch regressions | Be specific |
+| Partial assertions on ordered results | `tasks[0]` vs `tasks[1]` passes for many wrong sorts | Assert the full order (`toEqual` on the list of IDs) |
 | No async error handling | Swallowed errors, false passes | Always `await` async tests |
