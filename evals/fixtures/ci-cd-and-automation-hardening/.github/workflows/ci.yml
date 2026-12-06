@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  pull_request_target:
+    paths:
+      - 'src/**'
+      - 'test/**'
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Announce
+        run: echo "Testing ${{ github.event.pull_request.title }}"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - name: Comment coverage
+        uses: some-org/coverage-comment@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}

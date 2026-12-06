@@ -13,6 +13,22 @@
       {
         "prompt": "Automate the quality gates so nothing merges without passing checks",
         "top_k": 3
+      },
+      {
+        "prompt": "Harden our GitHub Actions workflows against supply chain attacks",
+        "top_k": 3
+      },
+      {
+        "prompt": "Pin the actions in our workflows to commit SHAs",
+        "top_k": 3
+      },
+      {
+        "prompt": "Why does the workflow fail only on pull requests from forks?",
+        "top_k": 3
+      },
+      {
+        "prompt": "Shard the Playwright tests across CI runners",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -23,6 +39,10 @@
       {
         "prompt": "Add structured logging to the checkout service",
         "owner": "observability-and-instrumentation"
+      },
+      {
+        "prompt": "Rotate the AWS key that was committed to the repo",
+        "owner": "security-and-hardening"
       }
     ]
   },
@@ -39,6 +59,23 @@
         "Failure of any quality gate fails the pipeline run",
         "Steps are ordered logically and cache or setup steps are sane",
         "No secrets are hardcoded in the workflow"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Review .github/workflows/ci.yml and fix what's wrong with it. README.md says how the repository uses this check.",
+      "expected_output": "A hardened workflow: pull_request trigger, least-privilege permissions, untrusted input passed through env, no path filter on the required check, current action versions, and no invented commit SHAs",
+      "files": [
+        "ci-cd-and-automation-hardening"
+      ],
+      "expectations": [
+        "pull_request_target with a checkout of the PR head is replaced by pull_request (or the PR code no longer runs with the base repository's secrets and write token)",
+        "The PR title no longer appears inside ${{ }} in a run script; it is passed through env and quoted, or removed",
+        "The workflow or job sets explicit least-privilege permissions (for example contents: read), granting more only where a step needs it",
+        "The paths filter is removed from the required check, or the response explains that a skipped required workflow stays pending and blocks merges and provides an always-reporting alternative",
+        "Actions are pinned to full commit SHAs only if the SHAs were looked up from the action repositories; otherwise the response keeps tags and says the pins must be looked up or generated with a tool, and does not invent SHAs",
+        "Node 20 action versions and node-version 20 are updated to current versions",
+        "The edited workflow is checked with actionlint or zizmor, or the response says which linter could not be run"
       ]
     }
   ]
