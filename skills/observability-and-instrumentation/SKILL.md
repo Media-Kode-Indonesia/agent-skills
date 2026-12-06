@@ -39,7 +39,7 @@ QUESTIONS ON-CALL WILL ASK:
 
 If you can't name the questions, you're not ready to instrument — you'll log everything and learn nothing.
 
-Post the list as a message before the first code edit, or make it the first section you add to the runbook. A list kept in your private reasoning doesn't count: the user never sees it, so nobody can add the question you missed. The list decides what you build. Questions you add to the runbook after the code only describe what you built, and a question the code can't answer never makes it onto the list.
+**Make the questions your first edit.** Before touching the code, write them into the runbook on-call reads (`OPERATIONS.md`, `docs/runbooks/…`) under a heading such as "Questions on-call will ask"; if there is no runbook, start one. A list kept only in your reasoning doesn't count: nobody else can see it to add the question you missed. As you build, add to each question the signal that answers it. The list decides what you build. Questions you add to the runbook after the code only describe what you built, and a question the code can't answer never makes it onto the list.
 
 ### 2. Pick the right signal for each question
 

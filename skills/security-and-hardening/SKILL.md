@@ -43,7 +43,7 @@ Controls bolted on without a threat model are guesses. Before hardening, spend f
 
 If you can't name the trust boundaries for a feature, you're not ready to secure it. This is OWASP **A06:2025 Insecure Design**: most breaches begin in design, not code.
 
-Post steps 1–3 as a message before the first abuse test or control, or put them in the PR description first. A threat model drafted only in your private reasoning doesn't count: the user never sees it, so nobody can spot the boundary you missed. A few lines are enough:
+**Make the map your first edit.** Before the first control, write steps 1–3 where they outlive the chat: at the top of the abuse-test file (step 4), or in the PR description. Then group the abuse tests under the boundary each one attacks. A threat model drafted only in your private reasoning doesn't count: nobody else can see it to spot the boundary you missed. A few lines are enough:
 
 ```
 FEATURE: avatar upload
