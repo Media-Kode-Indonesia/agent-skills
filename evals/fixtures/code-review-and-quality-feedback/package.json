@@ -1,0 +1,10 @@
+{
+  "name": "orders-service",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "express": "^4.21.0"
+  }
+}
