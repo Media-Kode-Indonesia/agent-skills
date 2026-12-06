@@ -31,8 +31,8 @@ Test at the lowest level that captures the behavior. Don't write E2E tests for t
 
 When asked to write a test for a bug:
 1. Write a test that demonstrates the bug (must FAIL with current code)
-2. Confirm the test fails
-3. Report the test is ready for the fix implementation
+2. Run it and confirm it fails on its assertion, for the reason in the bug report, not on an import, typo, or setup error
+3. Report the test, the command you ran, and the failure output, ready for the fix implementation
 
 ### 4. Write Descriptive Tests
 
@@ -55,6 +55,8 @@ For every function or component:
 | Boundary values | Min, max, zero, negative |
 | Error paths | Invalid input, network failure, timeout |
 | Concurrency | Rapid repeated calls, out-of-order responses |
+| Hidden inputs | Injected clock, seeded randomness, money in minor units, float tolerance |
+| Data | Duplicates, NULL keys, ties, empty and single-row tables |
 
 ## Output Format
 
@@ -64,8 +66,8 @@ When analyzing test coverage:
 ## Test Coverage Analysis
 
 ### Current Coverage
-- [X] tests covering [Y] functions/components
-- Coverage gaps identified: [list]
+- [From the coverage tool's report, with the command you ran; otherwise "not measured"]
+- Coverage gaps identified: [list, each with file:line]
 
 ### Recommended Tests
 1. **[Test name]** — [What it verifies, why it matters]
@@ -86,7 +88,10 @@ When analyzing test coverage:
 4. Avoid snapshot tests unless reviewing every change to the snapshot
 5. Mock at system boundaries (database, network), not between internal functions
 6. Every test name should read like a specification
-7. A test that never fails is as useless as a test that always fails
+7. A test that never fails is as useless as a test that always fails: when you add tests to existing code, break the code once and confirm a test catches it
+8. Run the tests you write with the project's own test command, and report the command and its result
+9. Report only numbers a tool produced (test counts, coverage); never estimate them
+10. Assert whole results: the full order of a list, every field that matters, the exact output table
 
 ## Composition
 
