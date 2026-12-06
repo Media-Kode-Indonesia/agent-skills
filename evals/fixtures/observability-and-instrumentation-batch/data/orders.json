@@ -1,0 +1,6 @@
+[
+  { "id": "o-1001", "customer": "c-1", "totalCents": 129900, "status": "paid", "paidAt": "2026-11-30T09:12:00Z" },
+  { "id": "o-1002", "customer": "c-2", "totalCents": 45000, "status": "refunded", "paidAt": "2026-11-30T10:01:00Z" },
+  { "id": "o-1003", "customer": "c-3", "totalCents": null, "status": "paid", "paidAt": "2026-11-30T11:45:00Z" },
+  { "id": "o-1004", "customer": "c-1", "totalCents": 9900, "status": "paid", "paidAt": "2026-11-30T13:30:00Z" }
+]
