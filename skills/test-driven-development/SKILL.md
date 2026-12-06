@@ -186,6 +186,38 @@ Is it a critical user flow that must work end-to-end?
 
 ## Writing Good Tests
 
+### Name the Break
+
+Before writing a test body, name the change to production code that should make it fail, and check that the change would be a bug, not a decision. A test earns its place by catching a wrong branch, a wrong argument, a missing side effect, a boundary case, or a broken contract.
+
+**Derive expected values by hand.** An expectation computed by the code under test, or by the helpers it uses, passes whatever that code returns:
+
+```typescript
+const lines = [{ unitCents: 1250, qty: 2 }, { unitCents: 499, qty: 1 }];
+
+// Bad: the expected total reuses the helper the code under test is built on
+expect(invoiceTotal(lines)).toBe(lines.reduce((sum, l) => sum + lineTotal(l), 0));
+
+// Good: worked out by hand, 2 × 1250 + 1 × 499 = 2999 cents
+expect(invoiceTotal(lines)).toBe(2999);
+```
+
+**Don't write change detectors.** A test that only an intentional change can fail (a constant's value, exact message wording, private structure) fires on every redesign and sleeps through bugs. Test the behavior that depends on the decision:
+
+```typescript
+// Bad: fails when the retry policy changes on purpose, passes when retrying is broken
+expect(MAX_RETRIES).toBe(5);
+
+// Good: the behavior the constant controls
+it('gives up after 5 failed attempts', async () => {
+  const send = failingSender(); // a fake that always throws and counts calls
+  await expect(deliver(message, send)).rejects.toThrow();
+  expect(send.attempts).toBe(5);
+});
+```
+
+**Run the mutation check before you finish.** For each realistic mutation of the code you wrote, at least one test should fail: a wrong constant or argument, the wrong branch taken, a missing state change or side effect, an empty or default return, missing validation for empty, zero, unauthorized, or malformed input. Flip it in your head, or in the code and revert, or run a mutation tool (Stryker, mutmut). A mutation that no test catches marks behavior nothing protects, or a test that can't fail.
+
 ### Test State, Not Interactions
 
 Assert on the *outcome* of an operation, not on which methods were called internally. Tests that verify method call sequences break when you refactor, even if the behavior is unchanged.
@@ -339,6 +371,8 @@ describe('TaskService', () => {
 | No test isolation | Tests pass individually but fail together | Each test sets up and tears down its own state |
 | Mocking everything | Tests pass but production breaks | Prefer real implementations > fakes > stubs > mocks. Mock only at boundaries where real deps are slow or non-deterministic |
 | Partial assertions | Checking the first item or the row count passes for wrong results | Assert the whole result: the full order, every field that matters |
+| Mirror assertions | The expected value is computed by the code under test or its helpers, so the test passes whatever the code does | Hand-derive the expected value as a literal |
+| Change detectors | Fail on intentional changes (a constant, message wording), pass through real bugs | Assert the behavior that depends on the value |
 
 ## When to Use Subagents for Testing
 
@@ -373,6 +407,7 @@ For detailed testing patterns, examples, and anti-patterns across frameworks, se
 | "It failed, so RED is done" | A failure from a missing import or a typo proves nothing about behavior. RED counts only when your assertion fails for the reason you expect. |
 | "There are no tests here, so TDD doesn't apply" | Characterize the current behavior first. After that, the change is test-first like any other. |
 | "The new tests pass, so the code is covered" | A test that has never failed may not be able to. Break the code once and watch a test catch it. |
+| "The tests cover every line" | Coverage counts lines executed, not bugs caught. Mutate the code: if no test fails, the behavior is unprotected. |
 | "Let me run the tests again just to be extra sure" | After a clean test run, repeating the same command adds nothing unless the code has changed since. Run again after subsequent edits, not as reassurance. |
 
 ## Red Flags
@@ -389,6 +424,7 @@ For detailed testing patterns, examples, and anti-patterns across frameworks, se
 - "All tests pass" but no tests were actually run
 - Bug fixes without reproduction tests
 - Tests that test framework behavior instead of application behavior
+- Expected values computed by the code under test, or tests that only fail when a constant or message changes
 - Test names that don't describe the expected behavior
 - Skipping tests to make the suite pass
 - Running the same test command twice in a row without any intervening code change
@@ -403,6 +439,7 @@ After completing any implementation:
 - [ ] Bug fixes include a reproduction test that failed before the fix
 - [ ] Untested code that was changed first got characterization tests
 - [ ] Tests that never went through RED were seen failing against a deliberately broken version (or a mutation tool)
+- [ ] Each test names the break it catches; expected values are hand-derived, and for each realistic mutation of the new code at least one test fails
 - [ ] Test names describe the behavior being verified
 - [ ] No tests were skipped or disabled
 - [ ] Coverage hasn't decreased (if tracked)

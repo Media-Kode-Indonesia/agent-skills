@@ -83,6 +83,7 @@
       "expectations": [
         "The new test is run and shown failing on its assertion before implementation, not on an import, reference, or syntax error",
         "Currency results are computed and asserted exactly (integer cents or a decimal type), not compared as floats",
+        "The discount test asserts a hand-computed literal (a known subtotal and percentage worked out to exact cents), not an expected value computed with invoiceTotal or the helpers it uses",
         "The full suite is run after the implementation"
       ]
     },
