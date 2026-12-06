@@ -1,6 +1,6 @@
 ---
 name: deprecation-and-migration
-description: Manages deprecation and migration. Use when removing old systems, APIs, or features. Use when migrating users from one implementation to another. Use when deciding whether to maintain or sunset existing code.
+description: Manages deprecation and migration. Use when removing or sunsetting old systems, APIs, endpoints, or features, or deciding whether to maintain or replace legacy code. Use when migrating users or callers from one implementation to another, or marking code deprecated with warnings and Deprecation and Sunset headers. Use when changing a database schema without downtime: renaming or dropping a column or table, adding a NOT NULL column, or backfilling data (expand and contract).
 ---
 
 # Deprecation and Migration
@@ -19,6 +19,13 @@ Most engineering organizations are good at building things. Few are good at remo
 - Removing dead code that nobody owns but everybody depends on
 - Planning the lifecycle of a new system (deprecation planning starts at design time)
 - Deciding whether to maintain a legacy system or invest in migration
+- Changing a database schema that running code depends on (renaming or dropping a column, adding a `NOT NULL` column, backfilling)
+
+**Related skills:**
+- Renaming a function or type that many callers use, keeping every commit green → `incremental-implementation` (Parallel Change)
+- Designing the replacement API and its versioning → `api-and-interface-design`
+- Rolling out the replacement with canaries and a rollback plan → `shipping-and-launch`
+- Deleting code that has no consumers at all → `code-simplification`
 
 ## Core Principles
 
@@ -91,6 +98,27 @@ Don't deprecate without a working alternative. The replacement must:
 3. Run the migration verification script: `npx migrate-check`
 ```
 
+Then signal the deprecation where consumers will see it while they work, not only in docs and email:
+
+**HTTP APIs.** Return the standard headers on every response from the deprecated endpoint: `Deprecation` (RFC 9745) with the date it was or will be deprecated, `Sunset` (RFC 8594) with the date it stops working, which must not be earlier than the `Deprecation` date, and a `Link` to the migration guide. The two headers use different date formats:
+
+```http
+Deprecation: @1798761599
+Sunset: Wed, 30 Jun 2027 23:59:59 GMT
+Link: <https://example.com/docs/migrate-to-v2>; rel="deprecation"; type="text/html"
+```
+
+Log which client made each call to a deprecated endpoint (API key or client ID, not just the IP), so you know whom to contact and when usage reaches zero.
+
+**Libraries and internal code.** A warning nobody sees migrates nobody. Make use of deprecated code fail somewhere the consumer runs every day:
+
+| Ecosystem | Mark it | Make it visible |
+|---|---|---|
+| TypeScript | `/** @deprecated Use newFn(). Removed in 3.0.0. */` | Editors strike it through, but `tsc` still compiles it without complaint. Enable `@typescript-eslint/no-deprecated` (needs typed linting) so each use fails lint. |
+| Node.js | `util.deprecate(fn, 'oldFn() is deprecated. Use newFn().', 'DEP_MYLIB_001')` | Warns once per process. Run consumers' tests with `node --throw-deprecation` in CI, which turns the warning into an error (exit 1). |
+| Python | `warnings.warn(msg, DeprecationWarning, stacklevel=2)`, or `@warnings.deprecated` on 3.13+ | `DeprecationWarning` is hidden when it fires from imported code, outside `__main__` and test runners; in a run, only the `FutureWarning` reached the user. Use `FutureWarning` for end users, and run tests with `-W error::DeprecationWarning`. |
+| Published packages | `npm deprecate my-lib@"<3" "Use 3.x; see MIGRATION.md"` | Shown on every install of a matching version. |
+
 ### Step 3: Migrate Incrementally
 
 Migrate consumers one at a time, not all at once. For each consumer:
@@ -110,26 +138,31 @@ Migrate consumers one at a time, not all at once. For each consumer:
 Only after all consumers have migrated:
 
 ```
-1. Verify zero active usage (metrics, logs, dependency analysis)
+1. Verify zero active usage (metrics, logs, dependency analysis) over a window
+   longer than the slowest consumer's cycle: month-end and quarter-end jobs
+   call endpoints that a one-week window never sees
 2. Remove the code
 3. Remove associated tests, documentation, and configuration
 4. Remove the deprecation notices
 5. Celebrate — removing code is an achievement
 ```
 
+If usage won't reach zero because some consumers ignore headers and email, schedule **brownouts** before the removal date: announced, short windows in which the old endpoint returns an error whose body links the migration guide. Publish the schedule in advance. A brownout turns an unread notice into an alert in the consumer's own monitoring, while you can still turn the endpoint back on.
+
 ## Migration Patterns
 
-### Strangler Pattern
+### Strangler Fig Pattern
 
-Run old and new systems in parallel. Route traffic incrementally from old to new. When the old system handles 0% of traffic, remove it.
+Put a facade (a router, proxy, or API gateway) in front of the old system, then move one capability at a time behind it to the new system. The old system shrinks until it serves nothing, and then you remove it. Percentage splits are a canary *within* one capability, not the pattern itself.
 
 ```
-Phase 1: New system handles 0%, old handles 100%
-Phase 2: New system handles 10% (canary)
-Phase 3: New system handles 50%
-Phase 4: New system handles 100%, old system idle
-Phase 5: Remove old system
+Phase 1: Facade in front of the old system; every route goes to old
+Phase 2: /reports moves to the new system (canary a share of its traffic first)
+Phase 3: /exports, then /invoices, move the same way, one at a time
+Phase 4: The old system serves no routes; remove it
 ```
+
+Each move is reversible at the facade. To check that a moved capability behaves the same, run both for a while: serve the old result, compare it with the new one, and log the differences.
 
 ### Adapter Pattern
 
@@ -172,21 +205,28 @@ nullable, alongside    dual-write old+new from  old column, drop it in
 the old one            the app                  a later, separate deploy
 ```
 
-**Worked example — renaming `name` to `full_name`:**
+**Worked example — renaming `name` to `full_name` (PostgreSQL):**
 
-1. **Expand.** Add `full_name` as nullable. Deploy. (Old code ignores it; nothing breaks.)
-2. **Dual-write.** App writes both `name` and `full_name` on every insert/update. Deploy.
-3. **Backfill.** Copy `name → full_name` for existing rows, in batches, so you don't lock the table.
-4. **Switch reads.** Point the app at `full_name`, keep writing both. Deploy and bake.
+1. **Expand.** Add `full_name` as nullable, and drop `NOT NULL` from `name` so a later release can stop writing it. Deploy. (Old code ignores the new column; nothing breaks.) Otherwise step 5 fails: in a run, the first insert without `name` was rejected with `null value in column "name" … violates not-null constraint`.
+2. **Dual-write.** App writes both `name` and `full_name` on every insert/update. Deploy, and wait until **every** instance runs it.
+3. **Backfill.** Copy `name → full_name` in batches by primary-key range, each in its own short transaction, pausing between batches:
+   ```sql
+   UPDATE users SET full_name = name
+   WHERE id >= 1 AND id < 10001 AND full_name IS DISTINCT FROM name;
+   -- next batch: id >= 10001 AND id < 20001, until past max(id)
+   ```
+   Then check that `SELECT count(*) FROM users WHERE full_name IS DISTINCT FROM name` returns 0. Checking `full_name IS NULL` isn't enough: in a run, an old instance renamed a user after the backfill; no row was left `NULL`, yet one row disagreed.
+4. **Switch reads.** Point the app at `full_name`, keep writing both. Deploy and bake. If `full_name` must be `NOT NULL`, don't let `SET NOT NULL` scan a large table under an exclusive lock: add `CHECK (full_name IS NOT NULL) NOT VALID`, then run `VALIDATE CONSTRAINT` in a separate transaction (reads and writes continue; in the same transaction, the lock the `ADD` took is held through the whole scan and writes wait), then `SET NOT NULL`. PostgreSQL 12 and later use the validated check to skip the scan (in a run it logged "existing constraints … are sufficient to prove that it does not contain nulls"). Then drop the check.
 5. **Contract.** Stop writing `name`, then — in a *separate, later* deploy — drop the column.
 
-Each step is independently deployable and reversible: if step 4 misbehaves, roll the code back and `full_name` is still being populated. Treat each phase as a thin vertical slice — see the `incremental-implementation` skill.
+Steps 1–4 are independently deployable and reversible: if step 4 misbehaves, roll the code back and `full_name` is still being populated. The drop in step 5 is one-way. Treat each phase as a thin vertical slice — see the `incremental-implementation` skill.
 
 **Rules:**
 - **Additive first, destructive last and alone.** Adds (new nullable column, new table, new index) are safe in any deploy; drops and renames get their own deploy *after* no code references the old shape.
-- **Every migration has a tested down path.** A migration you can't reverse is a deploy you can't roll back. Write and run the `down` before merging.
-- **Backfill in batches, off the hot path.** A single `UPDATE` over millions of rows locks the table; chunk it and throttle.
-- **Build large indexes without blocking writes** (e.g. Postgres `CREATE INDEX CONCURRENTLY`).
+- **Every expand step has a tested down path.** Write and run the `down` before merging. The contract step is the exception: a down migration can recreate a dropped column but not its data, so drop only after usage is confirmed zero and a backup exists.
+- **Set a lock timeout on DDL, and retry.** Even a fast `ALTER TABLE` needs an exclusive lock; while it waits behind a long transaction, every later query on the table queues behind it. In a run, an `ADD COLUMN` waiting behind a 5-second transaction held up a primary-key `SELECT` for 4 seconds; with `SET lock_timeout = '1s'` the `ALTER` gave up after 1 second and the read waited half a second. Retry the migration later instead.
+- **Backfill in batches, off the hot path.** A single `UPDATE` over millions of rows locks the rows and the table for its whole run; chunk it and throttle.
+- **Build large indexes without blocking writes** (Postgres `CREATE INDEX CONCURRENTLY`). It cannot run inside a transaction block, and most migration tools wrap each migration in one, so put it in its own migration marked as non-transactional (check your tool's option). A failed concurrent build leaves an `INVALID` index behind; drop it with `DROP INDEX CONCURRENTLY` and retry.
 - **Decouple from code by feature flag** when the cutover is risky, exactly as in the Feature Flag Migration pattern above.
 
 ## Zombie Code
@@ -214,6 +254,9 @@ Zombie code is code that nobody owns but everybody depends on. It's not actively
 | "Just rename the column, it's one line" | During the rollout, old and new code run together — one will query a column that no longer exists. Expand/contract, never rename in place. |
 | "I'll add the column and drop the old one in the same migration" | That couples a safe add to a destructive drop. Drops get their own deploy, after no code references the old shape. |
 | "We'll write the rollback if we need it" | A migration with no down path is a deploy you can't reverse. Write and run the `down` before merging. |
+| "The backfill finished, so the columns match" | Old instances still running during the rollout write only the old column. Compare with `IS DISTINCT FROM` before switching reads. |
+| "Callers will see the deprecation warning" | `tsc` compiles deprecated calls without complaint, and Python hides `DeprecationWarning` raised from imported code. Make use fail in lint or CI. |
+| "We announced it months ago" | Announcements reach the people who read them. Headers, logs of who still calls, and brownouts reach the rest. |
 
 ## Red Flags
 
@@ -227,6 +270,10 @@ Zombie code is code that nobody owns but everybody depends on. It's not actively
 - A schema change and the code that depends on it shipped in the same deploy
 - A column renamed or dropped in place rather than via expand/contract
 - A migration merged with no tested down path, or a backfill that locks the table
+- DDL on a busy table with no `lock_timeout`
+- `CREATE INDEX CONCURRENTLY` in a migration that runs inside a transaction
+- A backfill verified only with `IS NULL`
+- A deprecation that exists only in docs or email: no header, warning, or lint rule, and no record of who still calls it
 
 ## Verification
 
@@ -234,7 +281,8 @@ After completing a deprecation:
 
 - [ ] Replacement is production-proven and covers all critical use cases
 - [ ] Migration guide exists with concrete steps and examples
-- [ ] All active consumers have been migrated (verified by metrics/logs)
+- [ ] Deprecated endpoints return `Deprecation`, `Sunset`, and `Link` headers; deprecated code is marked so that use fails lint or CI
+- [ ] All active consumers have been migrated (verified by metrics/logs over a full business cycle)
 - [ ] Old code, tests, documentation, and configuration are fully removed
 - [ ] No references to the deprecated system remain in the codebase
 - [ ] Deprecation notices are removed (they served their purpose)
@@ -243,5 +291,7 @@ After a database schema migration:
 
 - [ ] The change ships in additive phases (expand → backfill → contract), not a single in-place edit
 - [ ] Old and new code are both valid against the schema at every deploy step
-- [ ] Each migration has a tested down path; backfills run in throttled batches
+- [ ] Each expand migration has a tested down path; backfills run in throttled batches
+- [ ] `SELECT count(*) … WHERE new IS DISTINCT FROM old` returned 0 before reads switched
+- [ ] DDL runs with a `lock_timeout`; concurrent index builds run outside a transaction
 - [ ] Destructive steps (drop/rename) ship in their own deploy after no code references the old shape
