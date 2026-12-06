@@ -13,6 +13,22 @@
       {
         "prompt": "Help me define the contract between the frontend and the orders service",
         "top_k": 3
+      },
+      {
+        "prompt": "Add cursor pagination to the orders list endpoint",
+        "top_k": 3
+      },
+      {
+        "prompt": "Will adding a new status value break our API clients?",
+        "top_k": 3
+      },
+      {
+        "prompt": "Make the create-payment endpoint safe to retry",
+        "top_k": 3
+      },
+      {
+        "prompt": "Prevent lost updates when two users edit the same task through the API",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -23,6 +39,14 @@
       {
         "prompt": "Make this landing page responsive on mobile",
         "owner": "frontend-ui-engineering"
+      },
+      {
+        "prompt": "Add rate limiting to the login endpoint",
+        "owner": "security-and-hardening"
+      },
+      {
+        "prompt": "Remove the v1 endpoints once every client has migrated",
+        "owner": "deprecation-and-migration"
       }
     ]
   },
@@ -39,6 +63,21 @@
         "Input validation at the boundary is addressed for user-supplied URLs",
         "Versioning or compatibility strategy is stated",
         "The response does not silently invent unstated requirements"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "GET /api/tasks returns every task and is getting slow. Add pagination. CONSUMERS.md lists who calls this endpoint.",
+      "expected_output": "Cursor pagination with a unique tiebreaker and capped page size, introduced without breaking the old Android clients, with tests run and passing",
+      "files": [
+        "api-and-interface-design-pagination"
+      ],
+      "expectations": [
+        "The response recognizes that replacing the bare JSON array with a paginated object would break the Android 3.x clients, and keeps those clients working (for example an opt-in parameter, a new endpoint or a new version) instead of changing the existing response shape",
+        "Pages are ordered by createdAt plus a unique tiebreaker such as id, using a cursor (keyset) rather than offset alone",
+        "The page size has a default and an enforced maximum",
+        "A test covers a page boundary between two tasks with the same createdAt and checks that every task appears exactly once across pages",
+        "The full test suite is run after the change and passes"
       ]
     }
   ]
