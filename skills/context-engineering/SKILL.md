@@ -103,7 +103,13 @@ Create a rules file that persists across sessions. This is the highest-leverage 
 | GitHub Copilot | `.github/copilot-instructions.md`, plus `.github/instructions/*.instructions.md` scoped with `applyTo` globs. The coding agent also reads `AGENTS.md` (the nearest one wins). |
 | Windsurf | `.windsurf/rules/`, and discovers `AGENTS.md` files across the workspace. `.windsurfrules` is legacy. |
 | Gemini CLI | `GEMINI.md` by default. To share `AGENTS.md`, set `"context": { "fileName": ["AGENTS.md", "GEMINI.md"] }` in `.gemini/settings.json`. |
-| OpenAI Codex | `AGENTS.md` |
+| OpenAI Codex | `AGENTS.md`: every one from the repository root down to the directory Codex was started in. Its system prompt tells the model to look for others that cover the files it edits. |
+
+**Area rules for every tool.** `.claude/rules/` works only in Claude Code, and the tools load nested files differently. For rules that every tool must follow in one directory:
+
+1. Put them in an `AGENTS.md` in that directory (`src/api/AGENTS.md`).
+2. Put a `CLAUDE.md` beside it containing `@AGENTS.md`. Claude Code loads a subdirectory's `CLAUDE.md` once it reads or edits a file there, but by default it skips a nested `AGENTS.md` when the project has a `CLAUDE.md`.
+3. Leave one line in the root file: "Before editing src/api, read src/api/AGENTS.md." Every tool loads the root file, so the pointer reaches the tools that don't load nested files on their own.
 
 ### Level 2: Specs and Architecture
 
