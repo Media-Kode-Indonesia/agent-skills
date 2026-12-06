@@ -86,6 +86,20 @@ Use PostgreSQL with Prisma ORM.
 - Hosting on managed service (Supabase, Neon, or RDS)
 ```
 
+### Pin the Moment
+
+An ADR is a record of a moment, read years later by someone who doesn't know when "now" was. The Date field pins the moment once, at the top. A sentence quoted in a review or found by search arrives without it, so the text can't lean on the reader knowing the date.
+
+1. Write absolute dates and versions: "PostgreSQL 17", "as of 2025-01". Don't write "the latest version" or "the new service".
+2. Before calling the ADR done, search the whole file, not only Context, for words that point at the time of writing:
+   ```bash
+   grep -nEiw 'current(ly)?|now|today|new|latest|recent(ly)?|existing|no longer|at present|legacy|soon' docs/decisions/ADR-007-*.md
+   ```
+3. For each hit, ask whether it means "when this ADR was written".
+   - **If it does,** pin it to a date or version ("webhooks, best-effort as of 2025-01"), or name the thing instead ("the mutable-row model this ADR replaces", "other services' persistence is out of scope").
+   - **If it means something else,** keep it, as in "an order's current state" or "each new event".
+4. The notes, tickets, and meeting summaries you draw on were written in their own present. Their "currently" and "the existing system" come along when you copy a phrase, an option's name included. Rewrite them as you carry them over.
+
 ### ADR Lifecycle
 
 ```
@@ -94,7 +108,6 @@ PROPOSED → ACCEPTED → (SUPERSEDED or DEPRECATED)
 
 - **Don't delete old ADRs.** They capture historical context.
 - When a decision changes, write a new ADR that references and supersedes the old one, and change only the old ADR's status line.
-- **Write for the reader years later.** An ADR is a record of a moment, so pin the moment: absolute dates and version numbers ("PostgreSQL 17", "as of 2025-01"), not "currently", "the latest version", or "the new service".
 
 ## Inline Documentation
 
@@ -256,6 +269,7 @@ Special consideration for AI agent context:
 | "Nobody reads docs" | Agents do. Future engineers do. Your 3-months-later self does. |
 | "ADRs are overhead" | A 10-minute ADR prevents a 2-hour debate about the same decision six months later. |
 | "Comments get outdated" | Comments on *why* are stable. Comments on *what* get outdated — that's why you only write the former. |
+| "The ADR has a Date field, so 'currently' is clear" | The date is at the top; a sentence quoted in a review or found by search arrives without it. Pin it in the sentence. |
 | "I'll update the docs in a follow-up PR" | Until then the docs are wrong, and agents act on them. Update them in the same PR. |
 | "The README was right when I wrote it" | Run the Quick Start again after changing commands, settings, or ports. |
 
@@ -271,12 +285,14 @@ Special consideration for AI agent context:
 - A Quick Start that names a script, file, or port the code doesn't have
 - A renamed setting or file still mentioned somewhere in the docs
 - Docs that narrate history ("we now use…", "the new…") instead of stating how things work
+- An ADR that says "currently", "today", or "the existing system" without saying when
 
 ## Verification
 
 After documenting:
 
 - [ ] ADRs exist for all significant architectural decisions
+- [ ] Each new or changed ADR was searched for words that point at the time of writing (`current`, `now`, `today`, `new`, `latest`, `existing`). Each hit that does is pinned to a date or version, or reworded to name the thing.
 - [ ] README covers quick start, commands, and architecture overview
 - [ ] The Quick Start was run from a clean state and every step worked
 - [ ] A search for every renamed command, setting, or file finds no stale references in the docs
