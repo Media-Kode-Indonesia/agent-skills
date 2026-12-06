@@ -29,6 +29,10 @@
       {
         "prompt": "Shard the Playwright tests across CI runners",
         "top_k": 3
+      },
+      {
+        "prompt": "Run the Playwright browser tests in CI on every pull request",
+        "top_k": 3
       }
     ],
     "negative": [

@@ -1,6 +1,6 @@
 ---
 name: ci-cd-and-automation
-description: Builds and secures CI/CD pipelines in GitHub Actions or similar runners. Use when setting up or modifying build, test, and deployment pipelines or workflow files. Use when automating quality gates and required checks before merge, running database containers or browser tests in CI, cutting pipeline run time with caching and sharding, or configuring Dependabot. Use when hardening workflows (token permissions, actions pinned to commit SHAs, secrets on fork pull requests), feeding CI failures back to an agent, or wiring deploy jobs with approvals and a rollback workflow.
+description: Builds and secures CI/CD pipelines in GitHub Actions or similar runners. Use when setting up or modifying build, test, and deployment pipelines or workflow files. Use when automating quality gates and required checks before merge on every pull request, running database containers or browser tests (Playwright, Cypress) in CI, cutting pipeline run time with caching and sharding, or configuring Dependabot. Use when hardening workflows (token permissions, actions pinned to commit SHAs, secrets on fork pull requests), feeding CI failures back to an agent, or wiring deploy jobs with approvals and a rollback workflow.
 ---
 
 # CI/CD and Automation

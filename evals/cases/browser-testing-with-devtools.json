@@ -43,6 +43,10 @@
       {
         "prompt": "Write a failing test that reproduces this bug before fixing it",
         "owner": "test-driven-development"
+      },
+      {
+        "prompt": "Run the Playwright browser tests in CI on every pull request",
+        "owner": "ci-cd-and-automation"
       }
     ]
   },

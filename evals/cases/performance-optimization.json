@@ -29,6 +29,10 @@
       {
         "prompt": "This pandas script takes two hours to run, make it faster",
         "top_k": 3
+      },
+      {
+        "prompt": "The product page LCP is 4 seconds, make it load faster",
+        "top_k": 3
       }
     ],
     "negative": [
