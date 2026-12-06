@@ -103,12 +103,18 @@ Each task follows this structure:
 
 **Dependencies:** [Task numbers this depends on, or "None"]
 
+**Interfaces:**
+- Consumes: [names and signatures this task uses from earlier tasks, e.g. `getTask(id: string): Promise<Task>` from Task 2]
+- Produces: [names, parameters, and return types later tasks rely on]
+
 **Files likely touched:**
 - `src/path/to/file.ts`
 - `tests/path/to/test.ts`
 
 **Estimated scope:** [XS | S | M | L, from the sizing table below]
 ```
+
+**Pin the interfaces between tasks.** Whoever implements a task, especially a fresh agent given one task at a time, sees that task and little else. The Interfaces block is how it learns the exact names and types its neighbors use. A function called `clearLayers()` in Task 3 and `clearAllLayers()` in Task 7 is a bug the plan wrote, not the implementer.
 
 **Write the filter for the project's test runner.** `npm test -- --grep export` works with Mocha, but node's test runner rejected `--grep` (exit 9), and Jest and Vitest rejected it as an unknown option (exit 1). Use `--test-name-pattern=export` for `node --test`, `-t export` for Jest or Vitest, and `--grep export` for Mocha. A filter that matches nothing still passes: Jest, Vitest, and Mocha exited 0 with no tests run, and `node --test` reported `tests 1, pass 1` for a file in which no test ran. The verification step must say how to confirm the task's tests actually ran, such as checking that their names appear in the output.
 
@@ -132,6 +138,16 @@ Add explicit checkpoints:
 - [ ] Core user flow works end-to-end
 - [ ] Review with human before proceeding
 ```
+
+### Step 6: Review the Plan Against the Spec
+
+Before asking for approval, reread the spec and check the plan against it. Fix what you find in place.
+
+1. **Coverage.** Every spec acceptance criterion maps to a task (`Covers:`), and every task maps to a criterion.
+2. **Review Focus.** List up to five inputs or failure modes the spec implies but never states, most likely first: an empty list, a missing optional field, a duplicate submission, a user without access, a slow or failing dependency, data that a downstream tool interprets (a CSV cell starting with `=`). A spec that is silent on an input is not permission for that input to break the program. Put them in the plan's Review Focus section, and add each one's test to the acceptance criteria of the task that owns that code.
+3. **Lines that decide nothing.** "TBD", "handle edge cases", "add appropriate validation", and "write tests for the above" leave the implementer guessing. Replace each with the specific case, value, or test.
+4. **Consistency.** Every name a task consumes is produced by an earlier task, with the same signature and types.
+5. **Proportion.** A plan longer than the code it describes has written the code instead of deciding it. Keep signatures, test names, and the spec's exact values; drop function bodies that the signature and tests already determine.
 
 ## Task Sizing Guidelines
 
@@ -194,6 +210,9 @@ Create the `tasks/` directory if it does not exist. These paths are the conventi
 - [ ] All acceptance criteria met
 - [ ] Ready for review
 
+## Review Focus
+[Up to five inputs or failure modes the spec leaves unstated, most likely first, each with the task whose tests cover it. Example: "Workspace with zero tasks: the export is a header-only CSV, not a 500 (Task 2)."]
+
 ## Risks and Mitigations
 | Risk | Impact | Mitigation |
 |------|--------|------------|
@@ -227,6 +246,8 @@ When multiple agents or sessions are available:
 | "Planning is overhead" | Planning is the task. Implementation without a plan is just typing. |
 | "I can hold it all in my head" | Context windows are finite. Written plans survive session boundaries and compaction. |
 | "We'll figure out the unknown when we get there" | Then every task built before it may need redoing. Spike it first. |
+| "The spec doesn't mention that input, so it's out of scope" | Users will send it anyway. Name it in Review Focus and give it a test, or record the decision to reject it with a clear error. |
+| "The implementer will pick sensible names" | Each task's implementer picks different ones. Pin the names and types in the Interfaces blocks. |
 | "The filtered test run passed" | A filter that matches nothing passes too. Check that the task's tests appear in the output. |
 
 ## Red Flags
@@ -241,6 +262,8 @@ When multiple agents or sessions are available:
 - An open question left for "later" that decides how earlier tasks are built
 - A verification command copied from another project (`--grep` in a `node --test` or Jest repo)
 - Two parallel tasks that touch the same file
+- Task text that decides nothing ("handle edge cases", "TBD"), or a name one task uses that no task produces
+- A plan with no Review Focus, or one whose items have no test in any task
 
 ## Verification
 
@@ -249,6 +272,8 @@ Before starting implementation, confirm:
 - [ ] Every task has acceptance criteria
 - [ ] Every acceptance criterion in the spec is covered by at least one task
 - [ ] Every task has a verification step, written for this project's test runner
+- [ ] Every task lists the interfaces it consumes and produces, and the names and types match across tasks
+- [ ] The Review Focus names the inputs and failure modes the spec leaves unstated, each with a test in the task that owns it
 - [ ] Unknowns that affect the design have a spike task scheduled before the tasks that depend on them
 - [ ] Task dependencies are identified and ordered correctly
 - [ ] No task touches more than ~5 files

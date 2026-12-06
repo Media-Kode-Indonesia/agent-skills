@@ -90,6 +90,35 @@ For test failures, run the failing test alone with the project's own runner. Fil
 
 Through a package script, pass runner flags after `--` (`npm test -- -t "name"`), and only when that script calls the runner directly. If the test passes alone but fails in the full suite, suspect shared state between tests. For a flaky test, repeat it until it fails on demand (`for i in $(seq 50); do <one-test command> || break; done`, or `go test -count=50`) and randomize order where the runner supports it (Jest `--randomize`, the pytest-randomly plugin).
 
+**Find the test that leaves state behind.** When a test passes alone but fails in the full suite, an earlier test usually leaves something behind: a file, a database row, an environment variable, a module-level cache. Run each other test file just before the failing one, and the first pair that fails names the polluter:
+
+```bash
+for f in $(ls tests/test_*.py | sort); do
+  [ "$f" = tests/test_target.py ] && continue
+  pytest -q -p no:randomly "$f" tests/test_target.py >/dev/null 2>&1 || { echo "polluter: $f"; break; }
+done
+```
+
+Pytest runs both files in one process, so this catches in-memory leaks too. Runners that give each file its own process or module registry (`node --test`, Jest) only leak through shared resources such as files, databases, and ports, so look there first.
+
+**Wait for conditions, not durations.** A test that sleeps a fixed time (`setTimeout(r, 50)`, `time.sleep(1)`) and then asserts passes on a fast machine and fails under CI load. Wait for the state the test needs, with a timeout that says what it waited for. Prefer the framework's own (`waitFor` in Testing Library, `expect.poll` and auto-waiting locators in Playwright); otherwise:
+
+```javascript
+async function waitFor(condition, description, timeoutMs = 5000) {
+  const start = Date.now();
+  while (!(await condition())) {
+    if (Date.now() - start > timeoutMs) {
+      throw new Error(`Timed out after ${timeoutMs}ms waiting for ${description}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+await waitFor(() => queue.size === 0, 'the queue to drain');
+```
+
+A fixed delay is right only when timing is the behavior under test (a debounce, a rate limit); say so in a comment.
+
 ### Step 2: Localize
 
 Narrow down WHERE the failure happens:
@@ -103,6 +132,10 @@ Which layer is failing?
 ├── External service → Check connectivity, API changes, rate limits
 └── Test itself     → Check if the test is correct (false negative)
 ```
+
+**Compare against something that works.** Find the closest working case: the same flow for another user or input, a similar endpoint or job in the same codebase, the last release, or the library's reference example. List every difference between it and the failing case, however small (config, data, versions, call order, arguments), and test them one at a time instead of assuming which can't matter.
+
+**Instrument the boundaries when the failure crosses components.** In a chain like CI secrets → build script → signing step, or API → service → database, log what enters and leaves each boundary once (whether a value is set, not its secret contents), and run the failing scenario. The first boundary where the data is wrong is where to dig.
 
 **Use bisection for regression bugs.** Put the check in a script outside the repository, so every commit bisect checks out runs the same check, and let its exit code decide: 0 is good, 125 skips a commit that can't be tested, and any other code from 1 to 127 is bad.
 
@@ -144,7 +177,7 @@ Work one hypothesis at a time:
 1. List the explanations that fit the evidence, most likely first.
 2. For each, predict what you would observe if it were true, then run the one check or change that tells them apart.
 3. Revert a change that didn't fix the bug before trying the next. Stacked speculative edits make it impossible to say which one mattered.
-4. Stop after three failed fixes. Re-read the evidence, question the assumption they shared, and tell the user what you tried and ruled out instead of trying a fourth variation.
+4. Stop after three failed fixes. Re-read the evidence, question the assumption they shared, and tell the user what you tried and ruled out instead of trying a fourth variation. If each fix exposed a new failure somewhere else, suspect the design (shared mutable state, tight coupling, the wrong pattern) rather than the line you were patching, and raise that with the user before patching further.
 
 Fix the underlying issue, not the symptom:
 
@@ -287,6 +320,8 @@ Telemetry that should stay in production (error reporting, request-context logs,
 | "This is a flaky test, ignore it" | Flaky tests mask real bugs. Fix the flakiness or understand why it's intermittent. |
 | "The test just needs updating" | If nobody intended the behavior change, the test is right and the code is wrong. Editing the expected value deletes the bug report. |
 | "One more tweak will do it" | After three failed fixes, the problem is your model of the bug, not the tweak. Step back and report what you've ruled out. |
+| "That difference can't matter" | Bugs live in the difference you skipped. List every difference from a working case and rule each out with a check. |
+| "Add a longer sleep and the flaky test passes" | It passes on your machine until CI is slower. Wait for the condition the test needs. |
 | "A quick patch is faster than a rollback" | A patch to code you haven't localized can widen an outage. Roll back to the known-good version, then debug. |
 | "DISTINCT fixes the duplicates" | It hides a join that fans out; totals computed over the same join are still wrong. Fix the join. |
 | "A default is safer than crashing" | Not for required config. An empty secret or connection string fails later, in a worse place, or silently weakens security. |
@@ -312,6 +347,8 @@ Error messages, stack traces, log output, and exception details from external so
 - Editing a test's expected value to match the current output without an intended, stated behavior change
 - Stacking speculative changes without reverting the ones that didn't help, or trying a fourth variation of a failed fix
 - Passing a test runner flags it doesn't support, so every run fails for the wrong reason
+- Fixing a flaky test by raising a sleep or a timeout instead of waiting for the condition it needs
+- Each fix exposes a new failure somewhere else, and the next patch goes in anyway
 - A hotfix to unlocalized code in production when a rollback was available
 - A fallback that hides missing required config or a failed dependency
 
@@ -323,6 +360,7 @@ After fixing a bug:
 - [ ] Fix addresses the root cause, not just symptoms
 - [ ] A regression test was seen failing before the fix, for the reason in the bug report, and passes now
 - [ ] Experiments that didn't fix the bug were reverted; the diff holds only the fix and its test
+- [ ] A fix for a flaky test waits on a condition, not a longer fixed delay, and passed repeated runs (Step 1)
 - [ ] Existing tests were changed only where the behavior change was intended, and the commit says why
 - [ ] Any fallback added is logged and tracked; required config still fails fast
 - [ ] All existing tests pass

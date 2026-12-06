@@ -37,7 +37,7 @@ A slash command that wraps one persona with the project's skills. Saves the user
 
 **Use when:** the same single-persona invocation happens repeatedly with the same setup.
 
-**Examples in this repo:** `/review`, `/test`, `/code-simplify`.
+**Examples in this repo:** `/review`, `/test`, `/code-simplify`. `/build auto` ends with the same call: after the last task it hands the branch diff to `code-reviewer`, so the run's review comes from a context that didn't write the code.
 
 **Cost:** same as direct invocation. The slash command is just a saved prompt.
 

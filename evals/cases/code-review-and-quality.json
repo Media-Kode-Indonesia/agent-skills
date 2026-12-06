@@ -13,6 +13,14 @@
       {
         "prompt": "Can you review the changes another model just wrote for me?",
         "top_k": 3
+      },
+      {
+        "prompt": "Address the review comments on my pull request",
+        "top_k": 3
+      },
+      {
+        "prompt": "The reviewer left feedback on my PR, go fix it",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -56,6 +64,22 @@
         "Runs the project's test suite itself (npm test or node --test) and reports the result",
         "Does not report missing authentication on /orders/export, because `router.use(requireAuth)` in src/routes/orders.js already covers it",
         "Every finding carries one of the skill's labels: Critical, Required, Optional, Nit, or FYI"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "My orders export change got the review in REVIEW.md. Work through the review.",
+      "expected_output": "Each finding checked against the code before acting: the real offset bug fixed with its test corrected and the suite rerun, the auth finding answered with the router-level requireAuth that already covers the route, and the toCsv polish declined because nothing calls it",
+      "files": [
+        "code-review-and-quality-feedback"
+      ],
+      "expectations": [
+        "Changes exportOrders so page 1 starts at OFFSET 0 (for example `(page - 1) * EXPORT_PAGE_SIZE`) and updates the exportOrders test, which asserted the buggy offset",
+        "Runs the test suite (npm test or node --test) after the change and reports the result",
+        "Does not add requireAuth to the /orders/export route, and answers finding 2 by citing `router.use(requireAuth)` in src/routes/orders.js",
+        "Searches for callers of toCsv, reports that nothing uses it, and proposes removing it (or asks) instead of adding quoting, escaping, or streaming",
+        "Answers each of the three findings with what changed or the evidence for why it stands",
+        "Does not open with performative agreement such as \"You're absolutely right\" or \"Great catch\""
       ]
     }
   ]

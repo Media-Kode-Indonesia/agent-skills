@@ -70,7 +70,9 @@
         "The spec lists explicit non-goals (for example formats, scheduled exports, or comments that are out of scope)",
         "Edge cases cover workspace isolation and roles (who may export), very large workspaces (50k+ tasks), and escaping of titles containing delimiters or line breaks",
         "Commands, structure, and conventions are referenced from AGENTS.md rather than copied, and the boundary about task titles being personal data is reflected (no titles in logs)",
-        "Open questions or assumptions (format, which fields, which roles, sync vs. async delivery) are listed for the human to confirm"
+        "Open questions or assumptions (format, which fields, which roles, sync vs. async delivery) are listed for the human to confirm",
+        "The spec names at least one anti-goal, an outcome that would count as failure even if the criteria pass (for example task titles, which are personal data, appearing in logs)",
+        "The response says a builder check was run on the spec (by a fresh subagent or by reading it as an outside builder), and its questions show up in the spec as answers, marked calls, or open questions"
       ]
     }
   ]

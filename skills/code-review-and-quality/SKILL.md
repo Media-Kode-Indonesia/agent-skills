@@ -1,6 +1,6 @@
 ---
 name: code-review-and-quality
-description: Conducts multi-axis code review. Use before merging any change. Use when reviewing code written by yourself, another agent, or a human. Use when you need to assess code quality across multiple dimensions before it enters the main branch.
+description: Conducts multi-axis code review and acts on review feedback. Use before merging any change. Use when reviewing code written by yourself, another agent, or a human. Use when you need to assess code quality across multiple dimensions before it enters the main branch. Use when a reviewer's comments or findings come back on your change or pull request and you need to verify, address, or push back on each one.
 ---
 
 # Code Review and Quality
@@ -18,6 +18,7 @@ Multi-dimensional code review with quality gates. Every change gets reviewed bef
 - When another agent or model produced code you need to evaluate
 - When refactoring existing code
 - After any bug fix (review both the fix and the regression test)
+- When review comments or a reviewer agent's findings come back on your own change and you need to act on them (see Acting on Review Feedback)
 
 ## The Five-Axis Review
 
@@ -284,6 +285,18 @@ When reviewing code — whether written by you, another agent, or a human:
 - **Push back on approaches with clear problems.** Sycophancy is a failure mode in reviews. If the implementation has issues, say so directly and propose alternatives.
 - **Accept override gracefully.** If the author has full context and disagrees, defer to their judgment. Comment on code, not people — reframe personal critiques to focus on the code itself.
 
+## Acting on Review Feedback
+
+When review comes back on your own change, from a human, a reviewer agent, or an automated tool, treat each finding as a claim to verify, not an order to execute.
+
+1. **Read every item before changing anything.** If any item is unclear, ask about it before implementing the rest. Items are often related, and a partial reading produces a partial fix.
+2. **Check each item against the code.** Confirm the problem exists where the reviewer says it does. Check whether the fix would break a caller, platform, or version the reviewer can't see, and whether the current code is that way for a reason (a comment, an ADR, a compatibility target).
+3. **Check "do it properly" suggestions for real usage.** Before building out a fuller version of something (pagination, metrics, a config option), search for its callers. If nothing uses it, propose removing it instead.
+4. **Fix in order of severity, one item at a time.** Critical and Required first, then simple fixes, then larger refactors. Run the tests after each fix, so a regression points at one change.
+5. **Answer each item with what changed or why it stands.** "Fixed: page 1 now starts at offset 0 (src/orders.js:42), regression test added." Or: "Not changing: this route is already behind `requireAuth` (src/routes/orders.js:8)." When you can't verify an item, say what would settle it and ask.
+
+Skip performative agreement. "You're absolutely right!" or "Great catch!" says nothing about whether the finding is correct; the fix or the reasoned pushback is the reply. If you pushed back and turn out to be wrong, say what you checked and fix it, without a long apology. Feedback that conflicts with a decision the human already made goes back to the human, not into the code. On GitHub, reply in the comment's own thread rather than as a new top-level comment.
+
 ## Dependency Discipline
 
 Part of code review is dependency review:
@@ -374,6 +387,7 @@ For triaging audit findings and supply-chain risk (typosquatting, compromised ma
 | "Better to flag it just in case" | An unverified finding stated as fact costs the author a round trip and buries the real issues. Verify it, or report it as unverified with the check that would settle it. |
 | "The refactor makes it cleaner" | Relocating complexity isn't reducing it. If the reader still holds the same number of concepts, the structure didn't improve — look for the version where branches disappear. |
 | "It's only a small addition to this file" | Small diffs still push files past a healthy size and bolt branches onto unrelated flows. Judge the resulting structure, not the diff size. |
+| "The reviewer is senior (or a stronger model), so the finding must be right" | Reviewers see the diff, not the whole system. Verify each finding against the code before changing it, and push back with evidence when it doesn't hold. |
 | "It's just a version bump" | A bump is a behavior change you didn't write. Read the changelog; semver doesn't guarantee no breakage. |
 | "I'll upgrade everything in one PR to save time" | A bulk bump that breaks the build hides which package did it. One dependency per change keeps the cause and the revert clean. |
 
@@ -389,6 +403,7 @@ For triaging audit findings and supply-chain risk (typosquatting, compromised ma
 - Findings with no file:line, or ones the surrounding code contradicts
 - Asking whether the tests were run instead of running them
 - Accepting "I'll fix it later" — it never happens
+- Implementing every review comment without checking it against the code, or replying "You're absolutely right!" before checking
 - A refactor that moves code around without reducing the number of concepts a reader must hold
 - A change that grows an already-large file instead of decomposing it
 - New conditionals scattered into unrelated code paths (a missing abstraction)
@@ -406,6 +421,7 @@ After review is complete:
 - [ ] Tests pass
 - [ ] Build succeeds
 - [ ] The verification story is documented (what changed, how it was verified)
+- [ ] When acting on received feedback: every item was verified against the code, then either fixed with tests rerun or answered with the evidence for why it stands
 - [ ] Dependency upgrades were reviewed against their changelog, isolated per package, and verified by a green suite with the lockfile diff reviewed
 
 **Presumptive blockers:** surface and propose the simpler design for each of these; escalate to Required only when the change actively makes structure worse: a refactor that relocates complexity instead of reducing it; a change that pushes a file past the size boundary with no decomposition; feature logic added to a shared module; a near-duplicate of an existing canonical helper; a silent fallback that hides an unclear invariant.

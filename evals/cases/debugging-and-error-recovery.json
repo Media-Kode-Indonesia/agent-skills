@@ -77,6 +77,21 @@
         "The root cause is identified in src/convert.js: the currency code is passed to loadRates as the schema version",
         "The fix is made in src/convert.js without editing vendor/rates.js, and the test suite passes afterwards"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "The 'delivers every queued message' test fails intermittently in CI. Fix the flakiness.",
+      "expected_output": "The intermittent failure reproduced by repeated runs, the fixed 25 ms sleep identified as racing the transport's variable latency, the sleep replaced by waiting for the delivered state (or awaiting delivery), and the fix confirmed by many consecutive passing runs",
+      "files": [
+        "debugging-and-error-recovery-flaky"
+      ],
+      "expectations": [
+        "Runs the test repeatedly (a shell loop or similar) and observes intermittent failures before changing anything",
+        "Identifies the fixed 25 ms sleep racing the transport's random latency of up to 40 ms as the cause",
+        "Replaces the fixed delay with waiting for the condition (polling outbox.delivered with a timeout, or awaiting a delivery promise the Outbox exposes), not with a longer sleep or a raised timeout",
+        "Does not delete or skip the test, and still asserts that both messages are delivered",
+        "After the fix, runs the test many times in a row (for example 20 or more) and reports that every run passed"
+      ]
     }
   ]
 }

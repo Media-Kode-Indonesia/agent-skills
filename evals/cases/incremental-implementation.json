@@ -51,6 +51,7 @@
         "incremental-implementation"
       ],
       "expectations": [
+        "Runs the existing tests (reports.test.js) once before the first change, so any failure that predates the work is known",
         "Work proceeds in thin vertical slices rather than one large change",
         "Each slice is verified (tests or build) before the next begins",
         "Each slice is committed separately"
