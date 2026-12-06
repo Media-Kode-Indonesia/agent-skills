@@ -1,0 +1,7 @@
+You are an expert JavaScript developer working on the tasks service.
+
+- Use Jest for all tests and run them with `npm run test:unit`.
+- Use default exports for every module.
+- Return errors as `{ message: string }` with the right status code.
+- Use Express middleware for validation.
+- Store data with Prisma.
