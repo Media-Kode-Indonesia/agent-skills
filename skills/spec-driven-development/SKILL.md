@@ -60,7 +60,7 @@ Don't silently fill in ambiguous requirements. The spec's entire purpose is to s
 The **feature layer** is the spec proper. Every spec has it:
 
 1. **Objective:** the problem, who has it, why now, and what success looks like for them.
-2. **Scope and non-goals:** what this change includes and, just as explicitly, what it doesn't. Non-goals stop the agent (and reviewers) from building the obvious next thing.
+2. **Scope, non-goals, and anti-goals:** what this change includes and, just as explicitly, what it doesn't. Non-goals stop the agent (and reviewers) from building the obvious next thing. Anti-goals name what would make the work a failure even if every criterion passes: an export that is correct but leaks another workspace's rows into the logs, a redesign that adds a step to checkout.
 3. **Behavior and acceptance criteria:** each one specific enough to become a test (see below).
 4. **Edge cases and errors:** empty, huge, and malformed input; permissions and other tenants' data; partial failure; retries.
 5. **Non-functional requirements:** measurable performance targets, security and privacy rules, accessibility, data retention.
@@ -96,6 +96,9 @@ The **project layer** describes how to work in the codebase: tech stack, command
 
 ## Non-Goals
 [What it explicitly does not include, even if it seems like the obvious next step]
+
+## Anti-Goals
+[What would make this a failure even if every acceptance criterion passes]
 
 ## Acceptance Criteria
 - [ ] Given [state], when [action], then [observable result with concrete values]
@@ -142,6 +145,27 @@ REFRAMED SUCCESS CRITERIA:
 ```
 
 This lets you loop, retry, and problem-solve toward a clear goal rather than guessing what "faster" means.
+
+**Run a builder check before asking for approval.** The author fills gaps from memory; a reader who has only the document can't. Hand the spec to a fresh subagent with no access to this conversation:
+
+```
+You are a senior engineer handed the spec at [SPEC_PATH]. You must plan and build
+what it describes, and you cannot ask its author anything.
+
+List only the questions you would still need answered to plan this well: places
+where you would have to guess and a wrong guess would change what gets built.
+For each, say why the answer matters, most important first. Skip what the spec
+deliberately leaves to the builder, what you could reasonably decide yourself,
+and wording nitpicks. If nothing important is left, say so.
+```
+
+Sort what comes back into three piles:
+
+- **Already answered** by the conversation or the codebase: write the answer into the spec.
+- **Minor:** a sensible builder could decide it without changing what gets built. Decide it and mark it in the spec as your call.
+- **The human's:** only they can answer it, and the answer changes what gets built. Ask in one message, most important first, then update the spec.
+
+One round is enough. Hand the spec over with the list of calls you made, so the human checks those while reading. Without a subagent tool, do the pass yourself, reading the document as that outside builder, and say so.
 
 ### Phase 2: Plan
 
@@ -203,6 +227,7 @@ The spec is a living document, not a one-time artifact:
 | "Requirements will change anyway" | That's why the spec is a living document. Update it in the same PR that changes the behavior; a stale spec misleads every agent that reads it. |
 | "The acceptance criteria are obvious" | "Fast" and "easy to use" can't fail a test. Write the state, action, and concrete result. |
 | "Let me put the commands and code style in the spec too" | In an existing repo they already live in the rules file. Copies drift; link instead. |
+| "I wrote the spec, so I know it's complete" | You fill its gaps from memory without noticing. A reader with only the document is the test: run the builder check. |
 | "The user knows what they want" | Even clear requests have implicit assumptions. The spec surfaces those assumptions. |
 
 ## Red Flags
@@ -215,12 +240,14 @@ The spec is a living document, not a one-time artifact:
 - A spec with no non-goals
 - Acceptance criteria no test could fail ("fast", "intuitive", "works well")
 - A feature spec that copies the project's rules file instead of linking it
+- A spec approved before anyone without the conversation's context tried to plan from it
 
 ## Verification
 
 Before proceeding to implementation, confirm:
 
-- [ ] The feature layer is complete: objective, scope and non-goals, acceptance criteria, edge cases, non-functional requirements, open questions
+- [ ] The feature layer is complete: objective, scope, non-goals and anti-goals, acceptance criteria, edge cases, non-functional requirements, open questions
+- [ ] A builder check ran (a fresh subagent, or your own pass as an outside builder), and each question it raised is answered in the spec, marked as your call, or asked of the human
 - [ ] Every acceptance criterion names a state, an action, and a concrete result, so it maps to a test
 - [ ] The project layer (commands, structure, style, testing, boundaries) is linked from the rules file, or written out for a new project
 - [ ] The human has reviewed and approved the spec

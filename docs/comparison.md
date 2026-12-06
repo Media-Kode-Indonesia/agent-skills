@@ -118,6 +118,20 @@ You do not have to choose exclusively, but combine with care. These are Markdown
 
 What does not work is running two of them as your **active router at the same time**. Stacked meta-skills fight over command names (`/tdd` defined in two places), compete on routing logic, and pull in different TDD philosophies, so you get unpredictable behavior rather than the best of both. Pick one framework as your primary router, and borrow from the others a la carte.
 
+### What agent-skills has borrowed from Superpowers
+
+Rather than asking you to install both, agent-skills has folded the Superpowers techniques it lacked into its existing skills, rewritten to fit them. Superpowers is MIT-licensed; credit for these ideas belongs to Jesse Vincent and its contributors.
+
+| Superpowers source | Now lives in |
+|---|---|
+| `verification-before-completion` | The "Verify, Don't Assume" gate in `using-agent-skills`, and the claims-and-evidence table in `references/definition-of-done.md` |
+| `receiving-code-review` | "Acting on Review Feedback" in `code-review-and-quality` |
+| `writing-plans` (interfaces, Review Focus, plan self-review) | `planning-and-task-breakdown` and `/plan` |
+| `subagent-driven-development`, `executing-plans` (baseline run, recorded completion, final fresh-context review) | `/build auto` and `incremental-implementation` |
+| `writing-good-tests.md` (name the break, hand-derived expectations, mutation check) | `test-driven-development` |
+| `systematic-debugging` (working-example comparison, boundary instrumentation, test polluters, condition-based waiting) | `debugging-and-error-recovery` |
+| `brainstorming` (builder check, anti-goals) | `spec-driven-development` |
+
 ---
 
 ## Sources
