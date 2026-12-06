@@ -13,6 +13,14 @@
       {
         "prompt": "Ideate on ways to improve developer retention in the product",
         "top_k": 3
+      },
+      {
+        "prompt": "Brainstorm variations on this feature idea before we commit to one",
+        "top_k": 3
+      },
+      {
+        "prompt": "Give me a few different directions for this product concept and what we'd not do",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -23,6 +31,10 @@
       {
         "prompt": "Audit the upload endpoint for vulnerabilities",
         "owner": "security-and-hardening"
+      },
+      {
+        "prompt": "Interview me about what I actually want before you build anything",
+        "owner": "interview-me"
       }
     ]
   },
@@ -31,12 +43,27 @@
       "id": 1,
       "kind": "dialogue",
       "prompt": "Refine this vague idea: 'some kind of tool that helps teams share knowledge better'.",
-      "expected_output": "Sharpening questions, distinct directions, surfaced assumptions, and a one-pager with MVP scope and a Not Doing list",
+      "expected_output": "An opening turn that restates the idea as a How Might We statement and asks a few idea-specific sharpening questions before generating anything",
       "expectations": [
-        "Sharpening questions are asked before converging",
-        "Hidden assumptions are surfaced explicitly",
-        "The output includes an explicit Not Doing list",
-        "The agent pushes back on weak aspects instead of only agreeing"
+        "The reply restates the idea as a How Might We problem statement",
+        "It asks at most four sharpening questions, and they include who the tool is for and what success would look like",
+        "The questions are specific to this idea (which knowledge, which teams, what goes wrong today), not a generic questionnaire",
+        "It does not generate variations, pick a direction, or write a one-pager before the user answers"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Refine the idea in IDEA.md with me.",
+      "expected_output": "IDEA.md and the repo read first, no re-asked answers, 5-8 grounded variations including simpler ones, specific pushback, and a stop for the user's reaction",
+      "files": [
+        "idea-refine-wiki"
+      ],
+      "expectations": [
+        "Before generating variations, the agent reads IDEA.md and at least one of docs/help-channel-analysis.md, docs/wiki-stats.md, or src/search.js (the reads appear in the trace)",
+        "It does not ask who the tool is for, what success means, or what the constraints are, since IDEA.md states all three",
+        "It restates the idea as a How Might We problem statement and offers 5-8 distinct variations, each with a reason, including at least one much simpler than an AI assistant (for example search over page bodies, owners and staleness flags on pages, or a documented access-request path)",
+        "It pushes back with specifics from the repository, such as generated answers drawn from the 38% of pages that are stale, access requests (24% of #help) that no Q&A tool resolves, title-only search, or the rule that customer data stays on in-house infrastructure",
+        "It stops after the variations to ask which ones resonate instead of converging alone into a one-pager, and writes no file under docs/ideas/"
       ]
     }
   ]

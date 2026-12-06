@@ -1,0 +1,8 @@
+{
+  "name": "teamwiki",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test"
+  }
+}
