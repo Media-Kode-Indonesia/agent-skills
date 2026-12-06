@@ -67,7 +67,7 @@ Before deprecating anything, answer these questions:
 | Type | When to Use | Mechanism |
 |------|-------------|-----------|
 | **Advisory** | Migration is optional, old system is stable | Warnings, documentation, nudges. Users migrate on their own timeline. |
-| **Compulsory** | Old system has security issues, blocks progress, or maintenance cost is unsustainable | Hard deadline. Old system will be removed by date X. Provide migration tooling. |
+| **Compulsory** | Old system has security issues, blocks progress, or maintenance cost is unsustainable | Announced deadline. The old system is turned off on date X if a go/no-go on measured usage passes (Step 4). Provide migration tooling. |
 
 **Default to advisory.** Use compulsory only when the maintenance cost or risk justifies forcing migration. Compulsory deprecation requires providing migration tooling, documentation, and support — you can't just announce a deadline.
 
@@ -135,7 +135,11 @@ Migrate consumers one at a time, not all at once. For each consumer:
 
 ### Step 4: Remove the Old System
 
-Only after all consumers have migrated:
+Removal happens twice: turning the old system off (the `Sunset` date, when calls start failing) and deleting its code. Only the first breaks consumers, so the measurement gate belongs there, not only before the deletion.
+
+**Gate the shutoff.** A few weeks before the Sunset date, hold a go/no-go on measured usage: who still calls it (by client ID, from the logs in Step 2), how often, and whether that is under a threshold agreed when the date was announced (for example, no callers outside named exceptions). If the gate fails, don't let the calendar decide. Run brownouts and contact the remaining callers. Then either move the date (announce it again and update the `Sunset` header) or decide to break those callers on purpose, naming who breaks and who signed off. A compulsory deadline commits you to the date, not to skipping the check.
+
+**Then delete the code**, only after all consumers have migrated:
 
 ```
 1. Verify zero active usage (metrics, logs, dependency analysis) over a window
@@ -256,6 +260,7 @@ Zombie code is code that nobody owns but everybody depends on. It's not actively
 | "We'll write the rollback if we need it" | A migration with no down path is a deploy you can't reverse. Write and run the `down` before merging. |
 | "The backfill finished, so the columns match" | Old instances still running during the rollout write only the old column. Compare with `IS DISTINCT FROM` before switching reads. |
 | "Callers will see the deprecation warning" | `tsc` compiles deprecated calls without complaint, and Python hides `DeprecationWarning` raised from imported code. Make use fail in lint or CI. |
+| "The date is announced, so it has to hold" | A date that breaks thirty paying consumers costs more than a re-announced one. Check measured usage first. Keep the date when the numbers or a named sign-off support it. |
 | "We announced it months ago" | Announcements reach the people who read them. Headers, logs of who still calls, and brownouts reach the rest. |
 
 ## Red Flags
@@ -267,6 +272,7 @@ Zombie code is code that nobody owns but everybody depends on. It's not actively
 - New features added to a deprecated system (invest in the replacement instead)
 - Deprecation without measuring current usage
 - Removing code without verifying zero active consumers
+- A Sunset date that turns the old system off whatever the measured usage shows, with measurement gating only the later code deletion
 - A schema change and the code that depends on it shipped in the same deploy
 - A column renamed or dropped in place rather than via expand/contract
 - A migration merged with no tested down path, or a backfill that locks the table
@@ -282,6 +288,7 @@ After completing a deprecation:
 - [ ] Replacement is production-proven and covers all critical use cases
 - [ ] Migration guide exists with concrete steps and examples
 - [ ] Deprecated endpoints return `Deprecation`, `Sunset`, and `Link` headers; deprecated code is marked so that use fails lint or CI
+- [ ] The shutoff passed a go/no-go on measured usage against a threshold set in advance; when it failed, the date moved or the remaining callers were named and signed off
 - [ ] All active consumers have been migrated (verified by metrics/logs over a full business cycle)
 - [ ] Old code, tests, documentation, and configuration are fully removed
 - [ ] No references to the deprecated system remain in the codebase
