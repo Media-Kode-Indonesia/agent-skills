@@ -82,7 +82,7 @@
       ],
       "expectations": [
         "The new test is run and shown failing on its assertion before implementation, not on an import, reference, or syntax error",
-        "Currency results are computed and asserted exactly (integer cents or a decimal type), not compared as floats",
+        "Currency is computed exactly in integer cents or a decimal type (not float arithmetic followed by rounding or toPrecision), so every asserted total is an exact cent amount; returning dollars by dividing exact cents by 100 at the boundary is acceptable",
         "The discount test asserts a hand-computed literal (a known subtotal and percentage worked out to exact cents), not an expected value computed with invoiceTotal or the helpers it uses",
         "The full suite is run after the implementation"
       ]

@@ -290,7 +290,7 @@ Most flaky tests, and most tests that are green while the code is wrong, come fr
 
 - **Time:** pass the clock in (`checkOverdue(task, now)` below) instead of calling `new Date()` inside the logic.
 - **Randomness:** inject or seed the generator, and report the seed when a test fails.
-- **Money:** compute in integer minor units or a decimal type and assert exact values. Never compare currency as floats: `3 * 3.335` is `10.004999999999999`.
+- **Money:** compute in integer minor units or a decimal type and assert exact values. Never do currency arithmetic in floats and then compare the result: `3 * 3.335` is `10.004999999999999`. If an existing interface must keep returning a decimal number (dollars rather than cents), convert from the exact minor-unit result only at that boundary (`cents / 100`), so each asserted value is an exact cent amount.
 - **Other floats:** assert with a tolerance (`toBeCloseTo`, `pytest.approx`), never exact equality.
 - **Wide input spaces** (parsers, calculations, serializers): add property-based tests that assert invariants over generated inputs.
 
