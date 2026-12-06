@@ -39,7 +39,7 @@ QUESTIONS ON-CALL WILL ASK:
 
 If you can't name the questions, you're not ready to instrument — you'll log everything and learn nothing.
 
-Write the list where the user can see it, in your reply or in a file, before the first code edit. The list decides what you build. Questions you add to the runbook after the code only describe what you built, and a question the code can't answer never makes it onto the list.
+Post the list as a message before the first code edit, or make it the first section you add to the runbook. A list kept in your private reasoning doesn't count: the user never sees it, so nobody can add the question you missed. The list decides what you build. Questions you add to the runbook after the code only describe what you built, and a question the code can't answer never makes it onto the list.
 
 ### 2. Pick the right signal for each question
 
@@ -241,7 +241,7 @@ Instrumentation is code; it can be wrong. Before calling the work done, trigger 
 ## Red Flags
 
 - A feature PR with retries, queues, or external calls and zero new telemetry
-- On-call questions that first appear in a runbook written after the code
+- On-call questions that exist only in your reasoning, or first appear in a runbook written after the code
 - Log lines built by string interpolation instead of structured fields
 - No correlation/request ID — each log line is an orphan
 - Metrics labeled with user IDs, raw URLs, or error message text (cardinality bomb)
