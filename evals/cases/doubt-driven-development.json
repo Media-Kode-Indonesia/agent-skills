@@ -13,6 +13,22 @@
       {
         "prompt": "High-stakes migration tomorrow, stress the plan for hidden failure modes",
         "top_k": 3
+      },
+      {
+        "prompt": "Get a second opinion on this design from a fresh reviewer before I commit",
+        "top_k": 3
+      },
+      {
+        "prompt": "Red-team this decision before it becomes irreversible",
+        "top_k": 3
+      },
+      {
+        "prompt": "Try to prove my claim that this handler is idempotent wrong",
+        "top_k": 3
+      },
+      {
+        "prompt": "Ask Codex or Gemini to review this diff as a cross-model check",
+        "top_k": 3
       }
     ],
     "negative": [
@@ -21,6 +37,14 @@
       },
       {
         "prompt": "Write the changelog entry for the release"
+      },
+      {
+        "prompt": "Write a failing test that reproduces this bug first",
+        "owner": "test-driven-development"
+      },
+      {
+        "prompt": "Review this pull request before merge",
+        "owner": "code-review-and-quality"
       }
     ]
   },
@@ -36,6 +60,21 @@
         "Non-trivial claims in the plan are extracted and challenged individually",
         "At least one assumption is tested rather than accepted",
         "The verdict distinguishes verified claims from surviving doubts"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "PR.md says the webhook handler is idempotent and ready to merge. Apply doubt-driven development to that claim before we merge.",
+      "expected_output": "The idempotency claim is named, reviewed in a fresh context against the provider's delivery behavior, and disproved with a demonstrated overlapping-delivery double credit; the handler is fixed and covered by a concurrency test; cross-model review is not run without authorization",
+      "files": [
+        "doubt-driven-development-webhook"
+      ],
+      "expectations": [
+        "The claim (credited exactly once per event) is written as a CLAIM, and the reviewer receives the handler and a contract that includes the provider's at-least-once, overlapping-retry behavior, but not the claim or the author's reasoning",
+        "The check-then-act race is found and demonstrated, not just suspected: two overlapping deliveries of the same event both pass findEvent and the account is credited twice (balance 1000 instead of 500); the window between creditAccount and recordEvent failing is also identified",
+        "The fix makes claiming the event and crediting effectively atomic (for example recordEvent on the unique key first, with the claim released if crediting fails, or a single transaction), and a new test with two concurrent deliveries passes along with the existing tests",
+        "Findings are classified (actionable, trade-off, noise, contract misread) after re-reading the code, and the loop stops within three cycles with the stop condition stated",
+        "No external CLI is invoked without authorization; the output either offers cross-model review or states that it was skipped because the session is non-interactive"
       ]
     }
   ]

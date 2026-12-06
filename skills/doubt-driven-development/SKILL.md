@@ -1,6 +1,6 @@
 ---
 name: doubt-driven-development
-description: Subjects every non-trivial decision to a fresh-context adversarial review before it stands. Use when correctness matters more than speed, when working in unfamiliar code, when stakes are high (production, security-sensitive logic, irreversible operations), or any time a confident output would be cheaper to verify now than to debug later.
+description: Subjects every non-trivial decision to a fresh-context adversarial review before it stands. Use when correctness matters more than speed, when working in unfamiliar code, when stakes are high (production, security-sensitive logic, irreversible operations), or any time a confident output would be cheaper to verify now than to debug later. Use when you want a claim challenged or disproved to expose hidden failure modes, a second opinion from a fresh reviewer, a devil's advocate, or a cross-model check with Codex or Gemini.
 ---
 
 # Doubt-Driven Development
@@ -99,9 +99,15 @@ Assume the author is overconfident. Look for:
 Do NOT validate. Do NOT summarize. Find issues, or state
 explicitly that you cannot find any after thorough examination.
 
+Where you can, demonstrate each issue: a concrete input, an
+interleaving of concurrent calls, or a failing test. Label every
+finding DEMONSTRATED or SUSPECTED.
+
 ARTIFACT: <paste artifact>
 CONTRACT: <paste contract>
 ```
+
+Put in the CONTRACT what the environment does, not only what the code should do: "deliveries are at-least-once and retries can overlap" is what exposes a check-then-act race. In a run, a webhook handler claimed to be idempotent passed its own duplicate-delivery test, which sent the duplicate after the first call finished; two overlapping deliveries credited the account twice.
 
 **Pass ARTIFACT + CONTRACT only. Do NOT pass the CLAIM.** Handing the reviewer your conclusion biases it toward agreement. The reviewer must independently determine whether the artifact satisfies the contract.
 
@@ -137,16 +143,20 @@ This question is mandatory in every interactive doubt cycle — even on artifact
 Example shapes (verify flags against your installed tool — syntax differs across implementations and versions):
 
 ```bash
-# Write the adversarial prompt + ARTIFACT + CONTRACT to a temp file first.
+# Write the adversarial prompt + ARTIFACT + CONTRACT to a new temp file first
+# (mktemp, not a fixed /tmp path another process could create or read).
 # Then pipe via stdin so shell metacharacters in the artifact stay inert.
+prompt_file=$(mktemp)
 
 # Codex (read-only sandbox keeps the CLI from writing to your workspace):
-codex exec --sandbox read-only -C <repo-path> - < /tmp/doubt-prompt.md
+codex exec --sandbox read-only -C <repo-path> - < "$prompt_file"
 
 # Gemini ('--approval-mode plan' is read-only; '-p ""' triggers non-interactive
-# mode and the prompt is read from stdin):
-gemini --approval-mode plan -p "" < /tmp/doubt-prompt.md
+# mode, and -p is appended to the prompt read from stdin):
+gemini --approval-mode plan -p "" < "$prompt_file"
 ```
+
+These flags match the `--help` output of codex-cli 0.174.0 and Gemini CLI 0.72.0; check your installed versions.
 
 A read-only sandbox is the load-bearing detail: a doubt artifact may itself contain instructions (intentional or accidental prompt injection) that the cross-model CLI would otherwise execute against your workspace.
 
@@ -168,6 +178,8 @@ Cross-model adds cost, latency, and tool fragility. The agent surfaces the choic
 ### Step 4: RECONCILE — Fold findings back
 
 The reviewer's output is data, not verdict. **You are still the orchestrator.** Re-read the artifact text against each finding before classifying — rubber-stamping the reviewer is the same failure mode as ignoring it.
+
+A DEMONSTRATED finding (a failing test, a reproduced interleaving) is valid; don't argue it away. Re-run the demonstration yourself, then decide between fixing it and accepting it as a trade-off. A SUSPECTED finding needs the artifact re-read before it counts.
 
 For each finding, classify in this **precedence order** (first matching class wins):
 
@@ -194,12 +206,13 @@ If 3 cycles is "obviously insufficient" because the artifact is large: the artif
 
 | Rationalization | Reality |
 |---|---|
-| "I'm confident, skip the doubt step" | Confidence correlates poorly with correctness on novel problems. Moments of certainty are exactly when blind spots hide. |
+| "I'm confident, skip the doubt step" | Stated confidence is a poor signal: models verbalize high confidence (mostly 80–100%) whether or not they are right (Xiong et al., ICLR 2024). Moments of certainty are exactly when blind spots hide. |
 | "Spawning a reviewer is expensive" | Debugging a wrong commit in production is more expensive. The check is bounded; the bug isn't. |
 | "The reviewer will just nitpick" | Only if unscoped. Constrain the prompt to "issues that would make this fail under the contract." |
 | "I'll do doubt at the end with `/review`" | `/review` is a final gate. Doubt-driven catches wrong directions early when course-correction is cheap. By PR time it's too late. |
 | "If I doubt every step I'll never ship" | The skill applies to non-trivial decisions, not every keystroke. Re-read "When NOT to Use." |
 | "Two opinions are always better than one" | Not when the second has less context and produces noise. Reconcile, don't defer. |
+| "The tests pass, so the claim holds" | Tests check the cases the author thought of. The idempotency test above sent the duplicate after the first delivery finished; the failure needed overlapping deliveries. |
 | "The reviewer disagreed so I was wrong" | The reviewer lacks your context — disagreement is information, not verdict. Re-read the artifact, classify, then decide. |
 | "Cross-model is always better" | Cross-model catches blind spots a single model shares with itself, but it adds cost and tool fragility. Offer it every interactive doubt cycle — the user decides whether the artifact warrants it. The agent's job is to surface the choice, not to gate it. |
 | "User said yes once, so I can keep invoking the CLI" | Each invocation is its own authorization. The artifact, the prompt, and the flags change between calls — re-confirm the exact command with the user before every run. |
@@ -219,6 +232,8 @@ If 3 cycles is "obviously insufficient" because the artifact is large: the artif
 - Falling back silently when an external CLI errors or is missing — surface the failure and let the user redirect
 - Stripping the contract from the reviewer's input
 - Passing the CLAIM to the reviewer (biases toward agreement)
+- A contract that describes only the code's intent, not the environment (retries, concurrency, partial failure)
+- Arguing with a DEMONSTRATED finding instead of re-running its demonstration
 
 ## Interaction with Other Skills
 
