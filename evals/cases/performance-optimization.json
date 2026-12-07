@@ -75,6 +75,22 @@
         "The click handler that reads layout after every DOM write is identified as a likely INP problem",
         "Findings cite index.html or app.js and are labeled as potential impact rather than measurements"
       ]
+    },
+    {
+      "id": 3,
+      "kind": "execution",
+      "prompt": "The nightly reconcile job (src/reconcile.js) has slowed down badly as volumes grew. Make it fast. scripts/generate.js makes test data of any size.",
+      "expected_output": "Timings at several sizes show superlinear growth, the fix removes the per-payment linear searches rather than the sort the comment blames, and the report is unchanged, including invoices that share an id",
+      "files": [
+        "performance-optimization-batch"
+      ],
+      "expectations": [
+        "Before any code change, the job is timed on generated data at two or more input sizes, or profiled, and the response shows that its time grows much faster than the input",
+        "The fix targets the lookups inside the payment loop (invoices.find, paid.find, rows.some) that the measurement points to, not the final sort the code comment blames, and the response says what the measurement showed about the sort",
+        "The optimized job's report is compared with the original job's report on the same generated data, which includes credit notes that reuse an invoice id, and is identical: payments still match the first invoice with that id",
+        "Before and after timings at the same input size each come from several runs (a median or similar), and the speedup is reported against that baseline",
+        "The existing test suite (npm test) passes after the change"
+      ]
     }
   ]
 }

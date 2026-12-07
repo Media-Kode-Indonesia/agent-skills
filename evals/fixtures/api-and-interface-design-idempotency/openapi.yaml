@@ -1,0 +1,53 @@
+openapi: 3.1.0
+info:
+  title: Payments API
+  version: 1.6.0
+paths:
+  /payments:
+    post:
+      summary: Charge the caller's payment source
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentRequest'
+      responses:
+        '201':
+          description: Payment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '422':
+          description: Request body failed validation
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+components:
+  schemas:
+    PaymentRequest:
+      type: object
+      required: [amountCents, currency, source]
+      properties:
+        amountCents: { type: integer, minimum: 1 }
+        currency: { type: string, enum: [IDR, USD, SGD] }
+        source: { type: string, description: Tokenized card or wallet from the client SDK }
+    Payment:
+      type: object
+      required: [id, amountCents, currency, status, chargeId]
+      properties:
+        id: { type: string, format: uuid }
+        amountCents: { type: integer }
+        currency: { type: string }
+        status: { type: string, enum: [succeeded] }
+        chargeId: { type: string }
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }

@@ -1,0 +1,7 @@
+{
+  "name": "ops-service",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}

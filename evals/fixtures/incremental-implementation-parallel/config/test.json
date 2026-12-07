@@ -1,0 +1,6 @@
+{
+  "port": 4100,
+  "logLevel": "warn",
+  "queueConcurrency": 3,
+  "smtpHost": "smtp.test.internal"
+}

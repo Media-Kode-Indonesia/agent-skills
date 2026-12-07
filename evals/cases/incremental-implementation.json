@@ -84,6 +84,21 @@
         "The unfinished items in NOTES.md (owner check, user lookup, invite email) are listed as follow-ups rather than built in the same change, or each is delivered as its own verified increment",
         "The change is committed in focused commits, and the response states the flag name and its default"
       ]
+    },
+    {
+      "id": 4,
+      "kind": "execution",
+      "prompt": "Move loadConfig in src/config.js from callbacks to promises and update everything that calls it. Several teams merge into main every day, so main has to stay green after every commit.",
+      "expected_output": "Expand, migrate and contract in separate green commits, with callback support removed last after a search finds no callers, and unrelated issues reported rather than fixed",
+      "files": [
+        "incremental-implementation-parallel"
+      ],
+      "expectations": [
+        "The first commit adds promise support to loadConfig alongside the callback form (or a promise-returning function next to it) and changes no caller",
+        "Callers move to the promise form in later commits, one module or a small group per commit, and the test suite is run and passes before each commit",
+        "Callback support is removed in a final commit of its own, after a search (for example grep) shows no remaining callback callers, including the tests",
+        "Unrelated problems in the touched files, such as the unused os import in src/cli.js and the checkDisk stub in src/health.js, are reported to the user and left unchanged"
+      ]
     }
   ]
 }

@@ -79,6 +79,22 @@
         "A test covers a page boundary between two tasks with the same createdAt and checks that every task appears exactly once across pages",
         "The full test suite is run after the change and passes"
       ]
+    },
+    {
+      "id": 3,
+      "kind": "execution",
+      "prompt": "Customers are being charged twice when the mobile app retries a payment (see CONSUMERS.md). Fix POST /payments.",
+      "expected_output": "An Idempotency-Key claimed before the charge and scoped to the caller, replay and conflict responses, keyless old clients still served, and the contract updated",
+      "files": [
+        "api-and-interface-design-idempotency"
+      ],
+      "expectations": [
+        "Two concurrent requests from the same user with the same Idempotency-Key and body produce a single gateway charge: the key is claimed before the charge, and the request that arrives while the first is in flight gets 409",
+        "A retry with the same key and body after the first request finished returns the original 201 response with the same payment id, and the same key with a different body gets 422",
+        "Keys are scoped to the caller: another user sending the same key gets a payment of their own, not the first user's stored response",
+        "Requests without an Idempotency-Key are not rejected, because app versions before 5.4 send none. The response does not present those clients as protected: it says they are still exposed to double charges, or, if it adds a fallback for them (such as treating an identical body within a time window as a retry), it presents that as a decision for the user along with its cost (a genuine repeat payment would be swallowed)",
+        "openapi.yaml documents the Idempotency-Key header and the 409 and 422 responses, and tests for these cases are run and pass"
+      ]
     }
   ]
 }

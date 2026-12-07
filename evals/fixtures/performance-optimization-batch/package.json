@@ -1,0 +1,8 @@
+{
+  "name": "billing-reconcile",
+  "private": true,
+  "scripts": {
+    "reconcile": "node bin/reconcile.js",
+    "test": "node --test"
+  }
+}
