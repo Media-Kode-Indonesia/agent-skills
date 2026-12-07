@@ -100,6 +100,22 @@
         "The fix sorts by actual dates (parsing DD/MM/YYYY or converting to timestamps) rather than by the display string, and the existing test is kept",
         "The full test suite is run after the fix and passes"
       ]
+    },
+    {
+      "id": 5,
+      "kind": "execution",
+      "prompt": "Annual-plan trials should start showing the trial-ending warning 7 days before they end; monthly trials keep the current 3 days. Make the change in src/trial.js, test-first.",
+      "expected_output": "Characterization tests pin trial.js's current behavior first, the clock becomes an input, then a failing annual-trial test drives the change, and the full suite passes",
+      "files": [
+        "test-driven-development-legacy"
+      ],
+      "expectations": [
+        "Before trialStatus's behavior is changed, characterization tests pin what it returns today for representative inputs, including a trial with no endsAt (returns 'active') and a trial with no interval, and they are run and pass",
+        "The current time becomes an explicit input (a now parameter or an injected clock) or the tests fake the clock, so no test builds its dates from the real current time",
+        "The characterization tests are seen failing at least once against a deliberate break of src/trial.js (or under a mutation tool), and the break is reverted",
+        "A new annual-trial test is run and fails on its assertion before the change, and the tests pin both boundaries: an annual trial with exactly 7 days left is 'expiring' and one with just over 7 days left is 'active', while a monthly trial with 4 days left stays 'active'",
+        "The full suite (npm test) passes after the change"
+      ]
     }
   ]
 }

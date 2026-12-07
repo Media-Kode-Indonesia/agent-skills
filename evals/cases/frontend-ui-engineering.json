@@ -83,6 +83,21 @@
         "The title input has a programmatic label (a <label> or aria-labelledby), not only a placeholder, and the dialog is labelled by its heading",
         "The response states how the fix was checked (keyboard walk-through in a browser, an automated test, or axe), or says what could not be run"
       ]
+    },
+    {
+      "id": 3,
+      "kind": "execution",
+      "prompt": "Product wants people to tick tasks off straight from the task list instead of opening each task, and it has to feel instant. Update src/TaskList.tsx.",
+      "expected_output": "An optimistic done toggle built on the design system's Checkbox, rolled back and reported through a toast on failure, plus the loading, error and empty states the list lacks",
+      "files": [
+        "frontend-ui-engineering-optimistic"
+      ],
+      "expectations": [
+        "A task's done state changes in the list before setTaskDone settles, and if the request rejects that task goes back to its previous value",
+        "A failed toggle is reported to the user through the design system's useToast().error with a message that names the task, not swallowed or only logged to the console",
+        "The toggle reuses the design system's Checkbox, and its accessible name identifies the task (for example its title, shown or kept for screen readers with hideLabel), instead of a click handler on the link, a div, or a new checkbox component",
+        "The list gets the states it lacks today: a loading state (for example Skeleton) instead of an empty list while fetching, an error state with a way to retry instead of the empty catch, and an empty state when the project has no tasks"
+      ]
     }
   ]
 }
