@@ -17,13 +17,14 @@
  *     - Rank-1 ratchet: --min-rank1 <pct> fails when routing quality drops
  *       below the checked-in CI baseline.
  *   Tier 3 (opt-in, costs tokens, never in CI):
- *     node scripts/run-evals.js --behavioral <skill> [--graders <n>] [--dry-run]
+ *     node scripts/run-evals.js --behavioral <skill> [--graders <n>] [--keep-workspaces] [--dry-run]
  *     Runs each behavioral eval through headless `claude` in a throwaway
  *     workspace. Execution evals materialize files[] fixtures and grade the
  *     stream-json trace; dialogue evals need no fixture and grade the
  *     conversational turns. Each eval is graded by <n> graders in parallel
  *     (odd, default 3), and an expectation passes on a majority of them.
- *     --dry-run prints the plan without executing.
+ *     Each workspace is removed when its executor finishes, unless
+ *     --keep-workspaces is given. --dry-run prints the plan without executing.
  *
  * Zero dependencies. Exit code 1 on any error-level failure.
  */
@@ -428,6 +429,16 @@ function materializeWorkspace(ev) {
   // Fresh throwaway project dir per eval; fixtures (if any) copied in so the
   // agent has real code to operate on rather than describing what it would do.
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-skills-eval-'));
+  try {
+    setUpWorkspace(workspace, ev);
+  } catch (err) {
+    removeWorkspace(workspace);
+    throw err;
+  }
+  return workspace;
+}
+
+function setUpWorkspace(workspace, ev) {
   const setupDirs = new Set();
   for (const rel of ev.files || []) {
     const src = resolveFixturePath(FIXTURES_DIR, rel);
@@ -462,7 +473,16 @@ function materializeWorkspace(ev) {
       encoding: 'utf8',
     });
   }
-  return workspace;
+}
+
+// A workspace that can't be removed (a server the executor left running keeps
+// writing into it) is worth a warning, not a failed eval.
+function removeWorkspace(workspace) {
+  try {
+    fs.rmSync(workspace, { recursive: true, force: true, maxRetries: 3 });
+  } catch (err) {
+    console.log(`  !  could not remove workspace ${workspace}: ${err.message}`);
+  }
 }
 
 // Stream-json events the grader never needs: streaming deltas that repeat the
@@ -636,7 +656,7 @@ function combineGradings(expectations, gradings) {
   };
 }
 
-async function runBehavioral(skillName, dryRun, graders = DEFAULT_GRADERS) {
+async function runBehavioral(skillName, dryRun, graders = DEFAULT_GRADERS, keepWorkspaces = false) {
   const caseFile = path.join(CASES_DIR, `${skillName}.json`);
   if (!fs.existsSync(caseFile)) {
     console.error(`No eval case file for "${skillName}"`);
@@ -649,6 +669,8 @@ async function runBehavioral(skillName, dryRun, graders = DEFAULT_GRADERS) {
     process.exit(1);
   }
   if (!dryRun) fs.mkdirSync(RESULTS_DIR, { recursive: true });
+  // Read once, before any workspace exists.
+  const skill = dryRun ? '' : fs.readFileSync(skillFile, 'utf8');
   let failures = 0;
 
   for (const ev of d.evals) {
@@ -692,10 +714,14 @@ async function runBehavioral(skillName, dryRun, graders = DEFAULT_GRADERS) {
       ['-p', '--verbose', '--output-format', 'stream-json',
         '--permission-mode', 'acceptEdits',
         '--allowedTools', EXECUTOR_TOOLS,
-        '--append-system-prompt', `Follow this skill exactly:\n\n${fs.readFileSync(skillFile, 'utf8')}`],
+        '--append-system-prompt', `Follow this skill exactly:\n\n${skill}`],
       ev.prompt,
       { cwd: workspace, timeout: EXECUTOR_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 },
-    );
+    ).finally(() => {
+      // The workspace is the executor's alone: grading reads the saved trace.
+      if (keepWorkspaces) console.log(`eval ${ev.id}: workspace kept: ${workspace}`);
+      else removeWorkspace(workspace);
+    });
     if (failure) {
       // A crash or timeout fails this eval, not the whole run.
       fs.writeFileSync(`${base}.trace.jsonl`, trace);
@@ -771,6 +797,11 @@ function main(args = process.argv.slice(2)) {
       process.exit(1);
     }
   }
+  const keepWorkspaces = args.includes('--keep-workspaces');
+  if (keepWorkspaces && bIdx === -1) {
+    console.error('--keep-workspaces applies only to --behavioral');
+    process.exit(1);
+  }
   let minRank1 = null;
   if (rankIdx !== -1) {
     const raw = args[rankIdx + 1];
@@ -785,7 +816,7 @@ function main(args = process.argv.slice(2)) {
       console.error('--min-rank1 applies only to deterministic evals');
       process.exit(1);
     }
-    runBehavioral(args[bIdx + 1], args.includes('--dry-run'), graders).catch((err) => {
+    runBehavioral(args[bIdx + 1], args.includes('--dry-run'), graders, keepWorkspaces).catch((err) => {
       console.error(err);
       process.exit(1);
     });

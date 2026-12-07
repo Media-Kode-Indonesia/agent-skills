@@ -50,8 +50,16 @@ function completeCase(skillName, positivePrompt, topK = 1, files) {
   };
 }
 
+const sandboxes = [];
+test.after(() => {
+  for (const root of sandboxes) fs.rmSync(root, { recursive: true, force: true });
+});
+
 function makeSandbox() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-skills-run-evals-test-'));
+  sandboxes.push(root);
+  // The runner's own temp dirs (eval workspaces) go here, inside the sandbox.
+  fs.mkdirSync(path.join(root, 'tmp'));
   fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(root, 'evals', 'cases'), { recursive: true });
   fs.mkdirSync(path.join(root, 'evals', 'fixtures', 'project'), { recursive: true });
@@ -61,10 +69,11 @@ function makeSandbox() {
 }
 
 function run(root, args = [], env = process.env) {
+  const tmp = path.join(root, 'tmp');
   return spawnSync(process.execPath, [path.join(root, 'scripts', 'run-evals.js'), ...args], {
     cwd: root,
     encoding: 'utf8',
-    env,
+    env: { ...env, TMPDIR: tmp, TMP: tmp, TEMP: tmp },
   });
 }
 
@@ -79,7 +88,8 @@ const TRACE_DONE = '{"type":"result","result":"done"}\n';
 // are each numbered in the order they start and answered from their own list;
 // the last answer repeats. An answer is stdout text, or { out, code } to exit
 // non-zero. Graders run in parallel, so call numbers are claimed atomically,
-// and each call records its args, stdin, and start and end times.
+// and each call records its args, stdin, start and end times, and what its
+// temp dir held.
 function fakeClaude(root, graderReplies, executorReplies = [TRACE_DONE], { graderDelayMs = 0 } = {}) {
   const bin = path.join(root, 'bin');
   fs.mkdirSync(bin, { recursive: true });
@@ -87,6 +97,7 @@ function fakeClaude(root, graderReplies, executorReplies = [TRACE_DONE], { grade
   const script = path.join(bin, 'claude');
   fs.writeFileSync(script, `#!/usr/bin/env node
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const input = fs.readFileSync(0, 'utf8');
 const args = process.argv.slice(2);
@@ -106,7 +117,8 @@ if (role === 'grader' && config.graderDelayMs) Atomics.wait(new Int32Array(new S
 const replies = config[role];
 const reply = replies[Math.min(n, replies.length) - 1];
 const { out, code } = typeof reply === 'string' ? { out: reply, code: 0 } : reply;
-fs.writeFileSync(path.join(__dirname, role + '-call-' + n + '.json'), JSON.stringify({ args, input, start, end: Date.now() }));
+const tmp = fs.readdirSync(os.tmpdir());
+fs.writeFileSync(path.join(__dirname, role + '-call-' + n + '.json'), JSON.stringify({ args, input, start, end: Date.now(), tmp }));
 process.stdout.write(out);
 process.exitCode = code;
 `);
@@ -121,6 +133,7 @@ process.exitCode = code;
     graderCalls: () => calls('grader').map((c) => c.args),
     graderInputs: () => calls('grader').map((c) => c.input),
     graderTimes: () => calls('grader').map((c) => ({ start: c.start, end: c.end })),
+    graderTmp: () => calls('grader').map((c) => c.tmp),
   };
 }
 
@@ -469,6 +482,68 @@ test('fails an eval whose executor exits non-zero, and runs the next', () => {
   assert.equal(claude.graderCalls().length, 3);
   const results = path.join(root, 'evals', 'results');
   assert.equal(fs.readFileSync(path.join(results, 'alpha-skill.eval-1.trace.jsonl'), 'utf8'), partial);
+});
+
+test('removes each eval workspace, whether the eval was graded, ungraded or its executor failed', () => {
+  const root = behavioralSandbox(3);
+  const testCase = JSON.parse(fs.readFileSync(path.join(root, 'evals', 'cases', 'alpha-skill.json'), 'utf8'));
+  testCase.evals[2] = { ...testCase.evals[2], kind: 'dialogue', files: [] };
+  writeJson(path.join(root, 'evals', 'cases', 'alpha-skill.json'), testCase);
+  const tooLong = { out: envelope({ is_error: true, result: 'Prompt is too long' }), code: 1 };
+  // Eval 1: the executor fails. Eval 2: the grader gives up. Eval 3 (dialogue): graded.
+  const claude = fakeClaude(
+    root,
+    [tooLong, tooLong, envelope({ structured_output: GRADING })],
+    [{ out: '', code: 1 }, TRACE_DONE],
+  );
+
+  const result = run(root, ['--behavioral', 'alpha-skill', '--graders', '1'], claude.env);
+
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /eval 1: executor failed/);
+  assert.match(result.stdout, /eval 2: only 0 of 1 graders/);
+  assert.match(result.stdout, /eval 3: 1\/1 expectations passed/);
+  // Removed before grading, not just by the end of the run.
+  assert.deepEqual(claude.graderTmp(), [[], [], []]);
+  assert.deepEqual(fs.readdirSync(path.join(root, 'tmp')), []);
+});
+
+test('keeps the workspaces with --keep-workspaces, and only with --behavioral', () => {
+  const root = behavioralSandbox();
+  const claude = fakeClaude(root, [envelope({ structured_output: GRADING })]);
+
+  const result = run(root, ['--behavioral', 'alpha-skill', '--keep-workspaces'], claude.env);
+
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const kept = fs.readdirSync(path.join(root, 'tmp'));
+  assert.equal(kept.length, 1);
+  const workspace = path.join(root, 'tmp', kept[0]);
+  assert.ok(result.stdout.includes(`eval 1: workspace kept: ${workspace}`), result.stdout);
+  assert.ok(fs.existsSync(path.join(workspace, 'project', 'context.txt')));
+
+  const misuse = run(root, ['--keep-workspaces']);
+  assert.equal(misuse.status, 1, misuse.stdout + misuse.stderr);
+  assert.match(misuse.stderr, /--keep-workspaces applies only to --behavioral/);
+});
+
+test('removes the workspace when the fixture setup fails', () => {
+  const root = behavioralSandbox();
+  const caseFile = path.join(root, 'evals', 'cases', 'alpha-skill.json');
+  const testCase = JSON.parse(fs.readFileSync(caseFile, 'utf8'));
+  testCase.evals[0].files = ['project'];
+  writeJson(caseFile, testCase);
+  fs.mkdirSync(path.join(root, 'evals', 'fixtures', 'project', '.eval'));
+  fs.writeFileSync(
+    path.join(root, 'evals', 'fixtures', 'project', '.eval', 'working-tree.patch'),
+    '--- a/project/missing.txt\n+++ b/project/missing.txt\n@@ -1 +1 @@\n-old\n+new\n',
+  );
+  const claude = fakeClaude(root, [envelope({ structured_output: GRADING })]);
+
+  const result = run(root, ['--behavioral', 'alpha-skill'], claude.env);
+
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /missing\.txt/);
+  assert.deepEqual(fs.readdirSync(path.join(root, 'tmp')), []);
 });
 
 const graded = (...verdicts) => ({
