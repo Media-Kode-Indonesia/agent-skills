@@ -480,6 +480,28 @@ test('fails an eval whose executor exits non-zero, and runs the next', () => {
   assert.equal(fs.readFileSync(path.join(results, 'alpha-skill.eval-1.trace.jsonl'), 'utf8'), partial);
 });
 
+test('removes each eval workspace, whether the eval was graded, ungraded or its executor failed', () => {
+  const root = behavioralSandbox(3);
+  const testCase = JSON.parse(fs.readFileSync(path.join(root, 'evals', 'cases', 'alpha-skill.json'), 'utf8'));
+  testCase.evals[2] = { ...testCase.evals[2], kind: 'dialogue', files: [] };
+  writeJson(path.join(root, 'evals', 'cases', 'alpha-skill.json'), testCase);
+  const tooLong = { out: envelope({ is_error: true, result: 'Prompt is too long' }), code: 1 };
+  // Eval 1: the executor fails. Eval 2: the grader gives up. Eval 3 (dialogue): graded.
+  const claude = fakeClaude(
+    root,
+    [tooLong, tooLong, envelope({ structured_output: GRADING })],
+    [{ out: '', code: 1 }, TRACE_DONE],
+  );
+
+  const result = run(root, ['--behavioral', 'alpha-skill', '--graders', '1'], claude.env);
+
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /eval 1: executor failed/);
+  assert.match(result.stdout, /eval 2: only 0 of 1 graders/);
+  assert.match(result.stdout, /eval 3: 1\/1 expectations passed/);
+  assert.deepEqual(fs.readdirSync(path.join(root, 'tmp')), []);
+});
+
 const graded = (...verdicts) => ({
   expectations: verdicts.map((passed, i) => ({ text: `e${i + 1}`, passed, evidence: `${passed ? 'yes' : 'no'} ${i + 1}` })),
   summary: { passed: 0, failed: 0, total: verdicts.length, pass_rate: 0 },

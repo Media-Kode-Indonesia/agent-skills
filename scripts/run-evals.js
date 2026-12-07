@@ -465,6 +465,16 @@ function materializeWorkspace(ev) {
   return workspace;
 }
 
+// A workspace that can't be removed (a server the executor left running keeps
+// writing into it) is worth a warning, not a failed eval.
+function removeWorkspace(workspace) {
+  try {
+    fs.rmSync(workspace, { recursive: true, force: true, maxRetries: 3 });
+  } catch (err) {
+    console.log(`  !  could not remove workspace ${workspace}: ${err.message}`);
+  }
+}
+
 // Stream-json events the grader never needs: streaming deltas that repeat the
 // full messages, token and status ticks, and session bookkeeping. In one run
 // they and the fields dropped below made up most of a 2 MB trace, and the
@@ -688,14 +698,21 @@ async function runBehavioral(skillName, dryRun, graders = DEFAULT_GRADERS) {
     // edit files and run commands in the throwaway workspace; without it,
     // headless denials would force the exact narrate-instead-of-perform
     // failure mode that trace grading exists to catch.
-    const { stdout: trace, failure } = await runClaude(
-      ['-p', '--verbose', '--output-format', 'stream-json',
-        '--permission-mode', 'acceptEdits',
-        '--allowedTools', EXECUTOR_TOOLS,
-        '--append-system-prompt', `Follow this skill exactly:\n\n${fs.readFileSync(skillFile, 'utf8')}`],
-      ev.prompt,
-      { cwd: workspace, timeout: EXECUTOR_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 },
-    );
+    let trace;
+    let failure;
+    try {
+      ({ stdout: trace, failure } = await runClaude(
+        ['-p', '--verbose', '--output-format', 'stream-json',
+          '--permission-mode', 'acceptEdits',
+          '--allowedTools', EXECUTOR_TOOLS,
+          '--append-system-prompt', `Follow this skill exactly:\n\n${fs.readFileSync(skillFile, 'utf8')}`],
+        ev.prompt,
+        { cwd: workspace, timeout: EXECUTOR_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 },
+      ));
+    } finally {
+      // The workspace is the executor's alone: grading reads the saved trace.
+      removeWorkspace(workspace);
+    }
     if (failure) {
       // A crash or timeout fails this eval, not the whole run.
       fs.writeFileSync(`${base}.trace.jsonl`, trace);
