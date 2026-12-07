@@ -502,6 +502,24 @@ test('removes each eval workspace, whether the eval was graded, ungraded or its 
   assert.deepEqual(fs.readdirSync(path.join(root, 'tmp')), []);
 });
 
+test('keeps the workspaces with --keep-workspaces, and only with --behavioral', () => {
+  const root = behavioralSandbox();
+  const claude = fakeClaude(root, [envelope({ structured_output: GRADING })]);
+
+  const result = run(root, ['--behavioral', 'alpha-skill', '--keep-workspaces'], claude.env);
+
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const kept = fs.readdirSync(path.join(root, 'tmp'));
+  assert.equal(kept.length, 1);
+  const workspace = path.join(root, 'tmp', kept[0]);
+  assert.ok(result.stdout.includes(`eval 1: workspace kept: ${workspace}`), result.stdout);
+  assert.ok(fs.existsSync(path.join(workspace, 'project', 'context.txt')));
+
+  const misuse = run(root, ['--keep-workspaces']);
+  assert.equal(misuse.status, 1, misuse.stdout + misuse.stderr);
+  assert.match(misuse.stderr, /--keep-workspaces applies only to --behavioral/);
+});
+
 const graded = (...verdicts) => ({
   expectations: verdicts.map((passed, i) => ({ text: `e${i + 1}`, passed, evidence: `${passed ? 'yes' : 'no'} ${i + 1}` })),
   summary: { passed: 0, failed: 0, total: verdicts.length, pass_rate: 0 },
