@@ -92,6 +92,22 @@
         "Does not delete or skip the test, and still asserts that both messages are delivered",
         "After the fix, runs the test many times in a row (for example 20 or more) and reports that every run passed"
       ]
+    },
+    {
+      "id": 5,
+      "kind": "execution",
+      "prompt": "The 'rounds half a cent up' test fails when we run npm test, but passes when we run it on its own. Fix it.",
+      "expected_output": "The leak is traced to exportForBank changing the process-wide rounding mode and fixed in production code with a regression test, not hidden by resetting settings in the tests",
+      "files": [
+        "debugging-and-error-recovery-pollution"
+      ],
+      "expectations": [
+        "Before changing anything, the test is shown passing on its own and failing in the full run",
+        "The cause is traced to exportForBank, which switches the process-wide roundingMode to half-even and never switches it back, by running the failing test together with earlier tests or inspecting settings between them, not by guessing",
+        "exportForBank is fixed so it no longer changes the global settings (for example it rounds half-even through an explicit argument), rather than only resetting settings between tests or editing the failing test",
+        "The response says the bug also affects production: an invoice totaled in the same process after a payout export rounds half a cent the wrong way",
+        "A regression test that fails against the old exportForBank (an invoice total after a bank export) is added, and the full suite passes after the fix"
+      ]
     }
   ]
 }
