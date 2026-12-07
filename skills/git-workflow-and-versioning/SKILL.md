@@ -315,6 +315,17 @@ git tag -a v1.4.0 -m "Release 1.4.0"
 git push origin HEAD v1.4.0
 ```
 
+**When someone else pushes or publishes.** If the release needs another person's approval, stop after the tag. Hand over the remaining steps as commands they can paste and run in order, not as prose such as "merge, then publish". Start from where you left the repository. If the release commit is on a branch, the merge comes first; otherwise the push sends a default branch that doesn't contain the release commit:
+
+```bash
+git switch main
+git merge --ff-only release/v1.4.0   # puts the release commit, and so the tag, on main
+git push origin main v1.4.0
+npm publish                          # from the package's directory
+```
+
+Before you hand them over, check them against the repository: the branches exist, and the merge can fast-forward (`git merge-base --is-ancestor main release/v1.4.0` exits 0).
+
 ### Keep a changelog written for humans
 
 A changelog is not `git log`. It's the curated, consumer-facing answer to "what changed and do I care?" — grouped by `Added / Changed / Deprecated / Removed / Fixed / Security`, newest on top, every entry phrased around user impact, not internal mechanics. The [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format keeps an `Unreleased` section at the top:
@@ -364,9 +375,11 @@ Write the entry under `Unreleased` in the same change that makes the change, whi
 - `git reset --hard`, `git clean -fd`, or `git checkout -- .` run without stashing first
 - Conflicts resolved by taking one side wholesale, or by hand-editing a lockfile
 - A merge or rebase continued without running the tests
+- A commit chained after piped test output (`npm test | grep … && git commit`) without `set -o pipefail`: the pipe returns grep's exit code, so the commit runs even when tests fail
 - A breaking change shipped under a minor or patch version bump
 - A release with no tag, or a version number hand-edited out of sync with the tag
 - A user-facing release with no changelog entry, or a changelog that's just dumped commit messages
+- Release steps handed to someone else as prose, or as commands that don't work in order from where the repository was left
 
 ## Verification
 
@@ -391,3 +404,4 @@ For every release (anything with consumers):
 - [ ] The version bump matches the change: breaking → major, additive → minor, fix → patch (in 0.x, breaking → minor)
 - [ ] Manifest version, annotated tag, and changelog heading are identical, and the tag points at the release commit
 - [ ] The changelog has a curated, human-readable entry grouped by impact, and a fresh empty `Unreleased` section
+- [ ] If someone else pushes or publishes, they have the exact commands in order, starting from the branch the release commit is on
