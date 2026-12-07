@@ -1,0 +1,13 @@
+{
+  "name": "@acme/timeparse",
+  "version": "2.3.1",
+  "description": "Parse and format human-readable durations.",
+  "main": "src/index.js",
+  "bin": {
+    "timeparse": "bin/timeparse.js"
+  },
+  "files": ["src", "bin"],
+  "scripts": {
+    "test": "node --test"
+  }
+}

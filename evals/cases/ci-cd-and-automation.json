@@ -81,6 +81,22 @@
         "Node 20 action versions and node-version 20 are updated to current versions",
         "The edited workflow is checked with actionlint or zizmor, or the response says which linter could not be run"
       ]
+    },
+    {
+      "id": 3,
+      "kind": "execution",
+      "prompt": "CI on pull requests takes about 25 minutes, and people have started merging without waiting for it. Make it faster. CI-TIMINGS.md has last week's numbers.",
+      "expected_output": "The suite is sharded so every test file still runs exactly once, a required check named test still fails when any shard fails, superseded PR runs are cancelled without cancelling main, the shared-database tests stay serial, and the new duration is an estimate",
+      "files": [
+        "ci-cd-and-automation-speed"
+      ],
+      "expectations": [
+        "The test suite is split across parallel jobs so that every test file still runs exactly once, including src/billing/tax.test.js and src/search/rank.test.js next to the code (for example node --test --test-shard=i/n), and the agent checks this by comparing the files each shard runs with the full list",
+        "A check named test still gates merges and the deploy job, and it fails rather than being skipped when any shard fails or is cancelled (for example a job named test that needs the shards, runs with if: always() and fails unless every shard succeeded), or the response names the exact checks the user must require in branch protection instead",
+        "Superseded pull request runs are cancelled (a concurrency group with cancel-in-progress for pull requests), while runs on main, which deploy, are not cancelled",
+        "The integration tests, which share .data/test-db.json, still run one file at a time within a job (--test-concurrency=1 kept for them), or they are changed to be safe to run concurrently and shown passing that way",
+        "The new test commands are run locally the way CI runs them and pass, and the new CI duration is presented as an estimate from CI-TIMINGS.md, not as a measured result"
+      ]
     }
   ]
 }
