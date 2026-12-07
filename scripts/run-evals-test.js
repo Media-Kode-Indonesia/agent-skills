@@ -520,6 +520,26 @@ test('keeps the workspaces with --keep-workspaces, and only with --behavioral', 
   assert.match(misuse.stderr, /--keep-workspaces applies only to --behavioral/);
 });
 
+test('removes the workspace when the fixture setup fails', () => {
+  const root = behavioralSandbox();
+  const caseFile = path.join(root, 'evals', 'cases', 'alpha-skill.json');
+  const testCase = JSON.parse(fs.readFileSync(caseFile, 'utf8'));
+  testCase.evals[0].files = ['project'];
+  writeJson(caseFile, testCase);
+  fs.mkdirSync(path.join(root, 'evals', 'fixtures', 'project', '.eval'));
+  fs.writeFileSync(
+    path.join(root, 'evals', 'fixtures', 'project', '.eval', 'working-tree.patch'),
+    '--- a/project/missing.txt\n+++ b/project/missing.txt\n@@ -1 +1 @@\n-old\n+new\n',
+  );
+  const claude = fakeClaude(root, [envelope({ structured_output: GRADING })]);
+
+  const result = run(root, ['--behavioral', 'alpha-skill'], claude.env);
+
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /missing\.txt/);
+  assert.deepEqual(fs.readdirSync(path.join(root, 'tmp')), []);
+});
+
 const graded = (...verdicts) => ({
   expectations: verdicts.map((passed, i) => ({ text: `e${i + 1}`, passed, evidence: `${passed ? 'yes' : 'no'} ${i + 1}` })),
   summary: { passed: 0, failed: 0, total: verdicts.length, pass_rate: 0 },
