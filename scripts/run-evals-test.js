@@ -50,8 +50,16 @@ function completeCase(skillName, positivePrompt, topK = 1, files) {
   };
 }
 
+const sandboxes = [];
+test.after(() => {
+  for (const root of sandboxes) fs.rmSync(root, { recursive: true, force: true });
+});
+
 function makeSandbox() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-skills-run-evals-test-'));
+  sandboxes.push(root);
+  // The runner's own temp dirs (eval workspaces) go here, inside the sandbox.
+  fs.mkdirSync(path.join(root, 'tmp'));
   fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(root, 'evals', 'cases'), { recursive: true });
   fs.mkdirSync(path.join(root, 'evals', 'fixtures', 'project'), { recursive: true });
@@ -61,10 +69,11 @@ function makeSandbox() {
 }
 
 function run(root, args = [], env = process.env) {
+  const tmp = path.join(root, 'tmp');
   return spawnSync(process.execPath, [path.join(root, 'scripts', 'run-evals.js'), ...args], {
     cwd: root,
     encoding: 'utf8',
-    env,
+    env: { ...env, TMPDIR: tmp, TMP: tmp, TEMP: tmp },
   });
 }
 
