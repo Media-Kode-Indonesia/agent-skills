@@ -669,6 +669,8 @@ async function runBehavioral(skillName, dryRun, graders = DEFAULT_GRADERS, keepW
     process.exit(1);
   }
   if (!dryRun) fs.mkdirSync(RESULTS_DIR, { recursive: true });
+  // Read once, before any workspace exists.
+  const skill = dryRun ? '' : fs.readFileSync(skillFile, 'utf8');
   let failures = 0;
 
   for (const ev of d.evals) {
@@ -708,22 +710,18 @@ async function runBehavioral(skillName, dryRun, graders = DEFAULT_GRADERS, keepW
     // edit files and run commands in the throwaway workspace; without it,
     // headless denials would force the exact narrate-instead-of-perform
     // failure mode that trace grading exists to catch.
-    let trace;
-    let failure;
-    try {
-      ({ stdout: trace, failure } = await runClaude(
-        ['-p', '--verbose', '--output-format', 'stream-json',
-          '--permission-mode', 'acceptEdits',
-          '--allowedTools', EXECUTOR_TOOLS,
-          '--append-system-prompt', `Follow this skill exactly:\n\n${fs.readFileSync(skillFile, 'utf8')}`],
-        ev.prompt,
-        { cwd: workspace, timeout: EXECUTOR_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 },
-      ));
-    } finally {
+    const { stdout: trace, failure } = await runClaude(
+      ['-p', '--verbose', '--output-format', 'stream-json',
+        '--permission-mode', 'acceptEdits',
+        '--allowedTools', EXECUTOR_TOOLS,
+        '--append-system-prompt', `Follow this skill exactly:\n\n${skill}`],
+      ev.prompt,
+      { cwd: workspace, timeout: EXECUTOR_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 },
+    ).finally(() => {
       // The workspace is the executor's alone: grading reads the saved trace.
       if (keepWorkspaces) console.log(`eval ${ev.id}: workspace kept: ${workspace}`);
       else removeWorkspace(workspace);
-    }
+    });
     if (failure) {
       // A crash or timeout fails this eval, not the whole run.
       fs.writeFileSync(`${base}.trace.jsonl`, trace);
