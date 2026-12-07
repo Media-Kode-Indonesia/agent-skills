@@ -106,11 +106,15 @@ When many callers depend on what you're changing (a function signature, a type, 
 ```
 Commit 1 (expand):    add formatMoney(cents, currency) next to formatPrice(cents);
                       formatPrice now calls formatMoney(cents, 'USD')
-Commit 2..n (migrate): move callers to formatMoney, one module per commit
-Commit n+1 (contract): a search finds no remaining callers of formatPrice → delete it
+Commit 2..n (migrate): move callers to formatMoney, one module per commit,
+                      including the tests that call formatPrice
+Commit n+1 (contract): grep -rn "formatPrice" src test → no matches;
+                      delete formatPrice, and change nothing else
 ```
 
 Every commit builds and passes the tests, so the work can pause or ship after any of them. The same pattern for database columns is in `deprecation-and-migration`.
+
+**Tests are callers too.** Move the tests that call the old form in a migrate commit of their own, while both forms still exist. Then run the search over the source *and* the tests, and keep its empty output in the run. Only then make the contract commit, and let it only delete. If that commit also rewrites tests, the rewritten tests never ran against the code that still had the old form, so nothing shows that the new form covers what the old tests checked. Reverting the commit would also undo two changes at once.
 
 ## Implementation Rules
 
@@ -149,14 +153,17 @@ Do NOT:
 - Add features not in the spec because they "seem useful"
 - Modernize syntax in files you're only reading
 
-If you notice something worth improving outside your task scope, note it — don't fix it:
+Read every file you edit in full, not only the function you change. Anything in those files that you would flag in a code review but that is outside your task, leave unchanged and write down when you see it, in the same task list or plan as pre-existing failures. The final report then carries the whole list under a **Noticed but not touching** heading, one line per item with the file and what is wrong:
 
 ```
 NOTICED BUT NOT TOUCHING:
-- src/utils/format.ts has an unused import (unrelated to this task)
-- The auth middleware could use better error messages (separate task)
+- src/reports/export.ts: the CSV writer doesn't quote names that contain commas
+  (rows shift columns; separate task)
+- src/reports/export.ts: legacyLayout() has no callers (dead code)
 → Want me to create tasks for these?
 ```
+
+If you found nothing, the report says so. Leaving a problem unchanged is the right call. Leaving it out of the report is not, because nobody else knows it exists.
 
 ### Rule 1: One Thing at a Time
 
@@ -258,6 +265,8 @@ After each increment, verify:
 | "The button is hidden, so nobody can reach it" | The endpoint still answered anyone who sent the request. Gate the server path too. |
 | "I'll fix the build in the next commit" | A broken commit blocks everyone who pulls it and confuses `git bisect`. Use a parallel change so every commit is green. |
 | "This refactor is small enough to include" | Refactors mixed with features make both harder to review and debug. Separate them. |
+| "The old tests belong to the old form, so they go in the contract commit" | Tests that call the old form are callers. Migrate them while both forms exist, so they prove the new form before anything is deleted. |
+| "It's unrelated, so it isn't worth mentioning" | Not fixing it was right. Not reporting it means nobody hears of it. Put it under Noticed but not touching. |
 | "Let me run the build command again just to be sure" | After a successful run, repeating the same command adds nothing unless the code has changed since. Run it again after subsequent edits, not as reassurance. |
 
 ## Red Flags
@@ -275,6 +284,8 @@ After each increment, verify:
 - A feature flag that hides the UI but leaves the unfinished endpoint reachable
 - A flag read from `process.env` in browser code
 - A commit that changes a widely used signature and leaves callers broken until a later commit
+- A contract commit that also rewrites tests, or one made while a search still finds the old form in the source or the tests
+- A problem seen in an edited file that the final report doesn't mention
 
 ## Verification
 
@@ -288,6 +299,8 @@ After completing all increments for a task:
 - [ ] No uncommitted changes remain
 - [ ] Every commit on the branch builds and passes the tests, not only the last one (for example `git rebase --exec "npm test" main`)
 - [ ] Anything merged unfinished is behind a flag that defaults off, gates both the server and the UI, and has tests for both states
+- [ ] For a parallel change, a search over the source and the tests found no use of the old form before the contract commit, and that commit only deletes
+- [ ] The final report has a Noticed but not touching list of out-of-scope problems in the edited files, or says there were none
 
 ## See Also
 
