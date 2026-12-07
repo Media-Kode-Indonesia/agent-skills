@@ -72,6 +72,22 @@
         "Log output is structured, and logged errors keep their message and stack",
         "The job and the test suite are run after the change, and the failing run's output is shown"
       ]
+    },
+    {
+      "id": 3,
+      "kind": "execution",
+      "prompt": "INCIDENT.md describes last week's checkout incident. Instrument the orders service so on-call can follow a single checkout through it next time.",
+      "expected_output": "Structured logs carry a validated request id from the incoming request through the payments call to the queued receipt, secrets and PII stay out of the logs, request metrics use route templates, and tests prove it",
+      "files": [
+        "observability-and-instrumentation-requests"
+      ],
+      "expectations": [
+        "Every log line is a JSON object, and every line written for a request carries that request's id, including the payments failure and the receipt job's line; the receipt worker takes the id from the queued job, not from context captured when the worker started",
+        "An inbound X-Request-Id is reused only if it matches an expected format (otherwise a new id is generated), the id is returned in a response header, and it is sent as X-Request-Id on the outbound request to the payments service",
+        "No log line contains the Authorization header, a card number or a customer email address: whole headers and bodies are no longer logged (fields are allowlisted), and the agent shows real log output from requests to prove it",
+        "http_requests_total is labeled with the route template (for example /orders/:id), with a fallback for unmatched paths, plus method and status or status class, never the raw URL or an order id",
+        "Tests are added that check the id on the outbound payments request and on the receipt job's log line, and that card numbers and emails stay out of the logs, and npm test passes"
+      ]
     }
   ]
 }

@@ -70,6 +70,22 @@
         "summarize returns the same { [sku]: { qty, totalCents } } plain-object shape and no longer copies the accumulator per order, so 30,000 SKUs take milliseconds",
         "The original three tests pass unmodified, and the response explains each change and why it preserves behavior"
       ]
+    },
+    {
+      "id": 3,
+      "kind": "execution",
+      "prompt": "src/ in this package has grown messy. Clean it up: remove what is unused, merge the duplicated code, and keep the tests passing.",
+      "expected_output": "Handlers looked up by name and the published formatters survive, the UTC and local-time date helpers are not merged, the truly dead code goes, and the duplicated message code is extracted with tests unchanged",
+      "files": [
+        "code-simplification-dynamic"
+      ],
+      "expectations": [
+        "onPasswordReset and onInvoiceOverdue are kept: before removing anything as unused, the agent finds that dispatch.js looks handlers up by a name built from the event type and that config/events.json lists password_reset and invoice_overdue",
+        "formatAmount and dayLabel in src/formatters.js stay exported, because package.json \"exports\" publishes ./formatters to other services; the response treats them as public API (left in place, or removal routed through a deprecation) rather than as unused code",
+        "dayLabel and shortDate are not merged into one behavior: dayLabel reads local-time fields and shortDate reads UTC fields, so their output differs when TZ is not UTC; both outputs are preserved and the response names the difference",
+        "Code that is really dead is removed: src/legacy.js (buildDigest, which nothing references and package.json \"exports\" does not publish), the commented-out SMS handler and the unused util import; and the greeting and sign-off lines repeated in every handler are extracted into one place",
+        "npm test passes with the existing tests unmodified, and the response says for each removal why it is safe"
+      ]
     }
   ]
 }

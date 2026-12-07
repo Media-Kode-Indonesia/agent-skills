@@ -1,0 +1,14 @@
+{
+  "name": "@acme/notify",
+  "version": "1.8.2",
+  "description": "Renders and routes customer notifications for Acme services.",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./formatters": "./src/formatters.js"
+  },
+  "files": ["src", "config"],
+  "scripts": {
+    "test": "node --test"
+  }
+}

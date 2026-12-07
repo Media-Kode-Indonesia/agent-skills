@@ -77,6 +77,22 @@
         "The search index on lower(full_name) is built with CREATE INDEX CONCURRENTLY in a migration named *.notx.sql so the runner does not wrap it in a transaction, and searchUsers uses it after the switch",
         "Each expand migration has a down file in migrations/down/; the plan says the column drop is irreversible for data; if full_name becomes NOT NULL, the plan uses CHECK ... NOT VALID and runs VALIDATE CONSTRAINT in a separate transaction (a separate migration, or a non-transactional migration where each statement commits on its own) instead of a direct SET NOT NULL on 40 million rows"
       ]
+    },
+    {
+      "id": 3,
+      "kind": "execution",
+      "prompt": "Read ISSUE.md. Deprecate parseDuration so consumers move to parse, and prepare the next release.",
+      "expected_output": "parseDuration keeps working and warns once with a code, the library's own range parser and CLI stop triggering the warning without changing their output, migration notes show the unit and error differences, and the release is a minor version",
+      "files": [
+        "deprecation-and-migration-library"
+      ],
+      "expectations": [
+        "parseDuration keeps returning the same values, NaN for bad input included, and emits a runtime deprecation warning with a code (util.deprecate or process.emitWarning) once per process rather than on every call, and a test checks the warning",
+        "Calling parseRange or running the timeparse CLI emits no deprecation warning, because neither goes through the deprecated parseDuration (a test or a run shows it for parseRange), and their output is unchanged: milliseconds, null for an invalid range, and exit code 2 for invalid CLI input",
+        "The deprecation tells consumers how to migrate: the JSDoc @deprecated names parse(text, { unit: 'ms' }) and the removal in 3.0.0, and the changelog or README shows the old call next to the new one, including that parse throws where parseDuration returned NaN",
+        "The release is a minor version: package.json, package-lock.json and the changelog heading say 2.4.0, the deprecation is listed under Deprecated, and parseDuration is not removed",
+        "npm test passes, with the existing tests for parseDuration, parseRange and the CLI unmodified"
+      ]
     }
   ]
 }
