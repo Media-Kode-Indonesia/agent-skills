@@ -52,6 +52,8 @@ For each slice:
 4. **Commit** -- save your progress with a descriptive message (see `git-workflow-and-versioning` for atomic commit guidance)
 5. **Move to the next slice** — carry forward, don't restart
 
+**When one command runs the tests and then commits, the tests' exit code must decide whether the commit runs.** A pipe returns the exit code of its last command. In `npm test 2>&1 | grep -E '^# (pass|fail)' && git commit …`, grep also succeeds on `# fail 1`, so the commit goes through anyway. In one run the output read `# pass 0`, `# fail 1`, followed by the new commit's hash. To shorten the output and still block the commit, put `set -o pipefail;` first (`set -o pipefail; npm test 2>&1 | tail -5 && git commit …`). The other option is to run the tests and the commit as two separate steps, and read the result in between.
+
 If a slice fails verification and the fix isn't obvious, go back to the last green commit (stash the attempt; see `git-workflow-and-versioning`) and cut a smaller slice. Don't stack the next slice on a broken one.
 
 ## Slicing Strategies
@@ -276,6 +278,7 @@ After each increment, verify:
 - "Let me just quickly add this too" scope expansion
 - Skipping the test/verify step to move faster
 - Build or tests broken between increments
+- A commit chained after piped test output (`npm test | grep … && git commit`) without `pipefail`
 - Large uncommitted changes accumulating
 - Building abstractions before the third use case demands it
 - Touching files outside the task scope "while I'm here"
