@@ -81,6 +81,30 @@ Task 4: User can view task list (query + API + UI for list view)
 
 Each vertical slice delivers working, testable functionality.
 
+**Pipelines and background work slice the same way.** When work flows through stages (upload → queue → worker → result, event → job → email), a stage is a layer, not a slice. A parser or a worker that nothing runs end to end yet is "Build all API endpoints" again. Make the first slice the thinnest path through every stage: one happy-path input and the simplest version of each stage, with no retries or edge cases. Each later slice then adds one capability to the working path.
+
+**Bad (slicing a pipeline by stage):**
+```
+Task 1: Image resize module
+Task 2: Thumbnail worker
+Task 3: Upload endpoint
+Task 4: End-to-end tests
+```
+
+**Good (a thin path first, then thicken it):**
+```
+Task 1: A user uploads a JPEG and sees its thumbnail in the gallery (upload + job + worker + gallery, with the end-to-end test)
+Task 2: PNG and WebP uploads get thumbnails too
+Task 3: A failed resize shows "Couldn't process" with a retry
+Task 4: Uploads over 20 MB are rejected before they are queued
+```
+
+Keep the first slice thin by cutting behavior, not stages: one input format, no validation, no retries. If it still won't fit the ~5-file budget, cut more behavior before you cut a stage.
+
+**Tests ride with the slice they prove.** When the spec lists test types (unit, integration, end-to-end), put each one in the task whose behavior it checks. The end-to-end test belongs to the first slice, the first task where it can pass. A task made only of tests is "Connect everything" in disguise: until it runs, nobody knows the stages fit.
+
+**Read the titles back.** Apart from spikes, each task title should name what a user or caller can do once it's done ("A user sees a thumbnail for an uploaded JPEG"), not a component ("Image resize module", "Thumbnail worker"). A component title marks a layer.
+
 ### Step 4: Write Tasks
 
 Each task follows this structure:
@@ -188,12 +212,13 @@ Create the `tasks/` directory if it does not exist. These paths are the conventi
 
 ## Task List
 
-### Phase 1: Foundation
+### Phase 1: First working path
 - [ ] Task 1: ...
 - [ ] Task 2: ...
 
-### Checkpoint: Foundation
+### Checkpoint: First working path
 - [ ] Tests pass, builds clean
+- [ ] The thinnest path works end to end
 
 ### Phase 2: Core Features
 - [ ] Task 3: ...
@@ -249,6 +274,7 @@ When multiple agents or sessions are available:
 | "The spec doesn't mention that input, so it's out of scope" | Users will send it anyway. Name it in Review Focus and give it a test, or record the decision to reject it with a clear error. |
 | "The implementer will pick sensible names" | Each task's implementer picks different ones. Pin the names and types in the Interfaces blocks. |
 | "The filtered test run passed" | A filter that matches nothing passes too. Check that the task's tests appear in the output. |
+| "The parser (or worker) is a clean unit with its own tests" | Testable on its own isn't working. Until every stage connects, there is nothing to try, and the mismatches between stages surface in the last task. Build the thinnest path through all stages first. |
 
 ## Red Flags
 
@@ -264,6 +290,8 @@ When multiple agents or sessions are available:
 - Two parallel tasks that touch the same file
 - Task text that decides nothing ("handle edge cases", "TBD"), or a name one task uses that no task produces
 - A plan with no Review Focus, or one whose items have no test in any task
+- A first task that builds one stage of a pipeline (a parser, a worker, an endpoint) that no task runs end to end until later
+- A task made only of tests, such as an end-to-end test task at the end of the plan
 
 ## Verification
 
@@ -276,6 +304,7 @@ Before starting implementation, confirm:
 - [ ] The Review Focus names the inputs and failure modes the spec leaves unstated, each with a test in the task that owns it
 - [ ] Unknowns that affect the design have a spike task scheduled before the tasks that depend on them
 - [ ] Task dependencies are identified and ordered correctly
+- [ ] The first task after any spike runs end to end through every stage, and every test sits in the task whose behavior it proves
 - [ ] No task touches more than ~5 files
 - [ ] Checkpoints exist between major phases
 - [ ] The human has reviewed and approved the plan
