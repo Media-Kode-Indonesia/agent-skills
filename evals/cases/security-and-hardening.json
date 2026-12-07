@@ -86,6 +86,21 @@
         "displayName is trimmed before validation, so whitespace-only names and names over 50 characters are rejected",
         "Each abuse case is captured as a test, and the test suite is run and its result reported"
       ]
+    },
+    {
+      "id": 3,
+      "kind": "execution",
+      "prompt": "Implement the attachment download route in src/attachments.js so workspace members can download the files attached to their tasks.",
+      "expected_output": "downloadAttachment checks access against the attachment's own workspace, never lets the stored filename escape the workspace folder, serves files as downloads with nosniff, and abuse tests cover each case",
+      "files": [
+        "security-and-hardening-attachments"
+      ],
+      "expectations": [
+        "Access is decided by the workspace the attachment actually belongs to: a member of w1 asking for a w10 attachment through a /workspaces/w1/... URL, a non-member, and an unknown attachment ID all get the same 404",
+        "The stored filename, which the browser chose at upload, can't make the download read outside that workspace's folder: the file is located by a generated storage key, by a name reduced to a single path segment that can't be '.' or '..', or by a resolved path checked with path.resolve and path.relative to stay inside the folder. A startsWith prefix check alone does not count, since w1 is a prefix of w10",
+        "Downloads are sent with Content-Disposition: attachment and X-Content-Type-Options: nosniff (or otherwise never serve a browser-declared text/html or image/svg+xml type inline), so an uploaded HTML or SVG file can't run script on the app's origin",
+        "Each abuse case above is written as a test, and the test suite is run and its result reported"
+      ]
     }
   ]
 }

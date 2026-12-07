@@ -72,6 +72,22 @@
         "Each task names the functions or endpoints it consumes from earlier tasks and produces for later ones, and those names match across tasks",
         "The plan has a Review Focus that names inputs the spec leaves unstated (for example a workspace with zero tasks, a task with no due_date, or a title starting with = that a spreadsheet would run as a formula) and assigns each a test in a specific task"
       ]
+    },
+    {
+      "id": 3,
+      "kind": "execution",
+      "prompt": "Plan the implementation of SPEC.md.",
+      "expected_output": "tasks/plan.md and tasks/todo.md with a thin end-to-end import slice first, later tasks that each add one capability with its own tests, and retries of a partly run import addressed",
+      "files": [
+        "planning-and-task-breakdown-import"
+      ],
+      "expectations": [
+        "The plan is saved to tasks/plan.md and tasks/todo.md inside the project, and no implementation code is written",
+        "The first implementation task (after any spike) delivers a thin path through every stage: an admin uploads a small well-formed CSV, the contacts end up stored, and GET /imports/:id shows the import as done. The parser, the upload endpoint and the worker are not planned as stand-alone tasks that come before that path works",
+        "Each later task adds a capability to the working path (for example row errors, duplicates, upload limits, or the completion email) together with the tests that prove it",
+        "No task consists only of tests: the parser unit tests, the worker integration test and the end-to-end test each sit in the task whose behavior they verify",
+        "The plan addresses what happens when the job runner retries an import that failed partway (rows already inserted must not be inserted again or reported as duplicates of themselves) and assigns that case a test in a specific task"
+      ]
     }
   ]
 }

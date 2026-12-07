@@ -1,0 +1,8 @@
+{
+  "name": "crm-service",
+  "private": true,
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  }
+}
