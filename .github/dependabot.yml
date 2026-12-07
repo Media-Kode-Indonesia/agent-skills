@@ -1,0 +1,9 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions   # keeps the SHA pins in .github/workflows current
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7                   # a release waits a week before it is proposed
+    open-pull-requests-limit: 5
