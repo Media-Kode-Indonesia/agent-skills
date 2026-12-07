@@ -88,7 +88,8 @@ const TRACE_DONE = '{"type":"result","result":"done"}\n';
 // are each numbered in the order they start and answered from their own list;
 // the last answer repeats. An answer is stdout text, or { out, code } to exit
 // non-zero. Graders run in parallel, so call numbers are claimed atomically,
-// and each call records its args, stdin, and start and end times.
+// and each call records its args, stdin, start and end times, and what its
+// temp dir held.
 function fakeClaude(root, graderReplies, executorReplies = [TRACE_DONE], { graderDelayMs = 0 } = {}) {
   const bin = path.join(root, 'bin');
   fs.mkdirSync(bin, { recursive: true });
@@ -96,6 +97,7 @@ function fakeClaude(root, graderReplies, executorReplies = [TRACE_DONE], { grade
   const script = path.join(bin, 'claude');
   fs.writeFileSync(script, `#!/usr/bin/env node
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const input = fs.readFileSync(0, 'utf8');
 const args = process.argv.slice(2);
@@ -115,7 +117,8 @@ if (role === 'grader' && config.graderDelayMs) Atomics.wait(new Int32Array(new S
 const replies = config[role];
 const reply = replies[Math.min(n, replies.length) - 1];
 const { out, code } = typeof reply === 'string' ? { out: reply, code: 0 } : reply;
-fs.writeFileSync(path.join(__dirname, role + '-call-' + n + '.json'), JSON.stringify({ args, input, start, end: Date.now() }));
+const tmp = fs.readdirSync(os.tmpdir());
+fs.writeFileSync(path.join(__dirname, role + '-call-' + n + '.json'), JSON.stringify({ args, input, start, end: Date.now(), tmp }));
 process.stdout.write(out);
 process.exitCode = code;
 `);
@@ -130,6 +133,7 @@ process.exitCode = code;
     graderCalls: () => calls('grader').map((c) => c.args),
     graderInputs: () => calls('grader').map((c) => c.input),
     graderTimes: () => calls('grader').map((c) => ({ start: c.start, end: c.end })),
+    graderTmp: () => calls('grader').map((c) => c.tmp),
   };
 }
 
@@ -499,6 +503,8 @@ test('removes each eval workspace, whether the eval was graded, ungraded or its 
   assert.match(result.stdout, /eval 1: executor failed/);
   assert.match(result.stdout, /eval 2: only 0 of 1 graders/);
   assert.match(result.stdout, /eval 3: 1\/1 expectations passed/);
+  // Removed before grading, not just by the end of the run.
+  assert.deepEqual(claude.graderTmp(), [[], [], []]);
   assert.deepEqual(fs.readdirSync(path.join(root, 'tmp')), []);
 });
 
