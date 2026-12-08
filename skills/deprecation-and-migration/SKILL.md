@@ -119,6 +119,8 @@ Log which client made each call to a deprecated endpoint (API key or client ID, 
 | Python | `warnings.warn(msg, DeprecationWarning, stacklevel=2)`, or `@warnings.deprecated` on 3.13+ | `DeprecationWarning` is hidden when it fires from imported code, outside `__main__` and test runners; in a run, only the `FutureWarning` reached the user. Use `FutureWarning` for end users, and run tests with `-W error::DeprecationWarning`. |
 | Published packages | `npm deprecate my-lib@"<3" "Use 3.x; see MIGRATION.md"` | Shown on every install of a matching version. |
 
+**Leave the existing tests of the deprecated code as they are.** They prove that current callers still get the same results, and the warning they now print is the one every consumer will see. Don't silence it, in those tests or in the test command (`process.noDeprecation = true`, `--no-deprecation`, `@pytest.mark.filterwarnings("ignore")`). Test the warning itself, with its code, in a new test. A warning from your own code that still calls the deprecated function goes away when that code moves to the replacement.
+
 ### Step 3: Migrate Incrementally
 
 Migrate consumers one at a time, not all at once. For each consumer:
@@ -280,6 +282,7 @@ Zombie code is code that nobody owns but everybody depends on. It's not actively
 - `CREATE INDEX CONCURRENTLY` in a migration that runs inside a transaction
 - A backfill verified only with `IS NULL`
 - A deprecation that exists only in docs or email: no header, warning, or lint rule, and no record of who still calls it
+- Existing tests of the deprecated code edited to silence its warning
 
 ## Verification
 
@@ -288,6 +291,7 @@ After completing a deprecation:
 - [ ] Replacement is production-proven and covers all critical use cases
 - [ ] Migration guide exists with concrete steps and examples
 - [ ] Deprecated endpoints return `Deprecation`, `Sunset`, and `Link` headers; deprecated code is marked so that use fails lint or CI
+- [ ] The deprecated code's existing tests pass unmodified, and a new test checks the warning
 - [ ] The shutoff passed a go/no-go on measured usage against a threshold set in advance; when it failed, the date moved or the remaining callers were named and signed off
 - [ ] All active consumers have been migrated (verified by metrics/logs over a full business cycle)
 - [ ] Old code, tests, documentation, and configuration are fully removed
